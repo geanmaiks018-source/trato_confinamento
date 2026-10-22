@@ -11,7 +11,7 @@ Construir um sistema web próprio, responsivo para celular, para registrar vári
 - **Persistência:** MySQL gerenciado via Drizzle ORM.
 - **Modelo:** tabela `feedings` com data do trato, horário, número da baia, peso inicial, peso final, quantidade calculada, observação opcional, criador e timestamps.
 - **Permissões:** procedure pública para inserir um novo lançamento com validações; procedures administrativas protegidas por `adminProcedure` para listar, resumir, editar e excluir. O administrador será o usuário com papel `admin`, seguindo a autenticação existente.
-- **Validações:** baia entre 1 e 12; pesos numéricos maiores ou iguais a zero; peso final menor ou igual ao inicial; quantidade fornecida positiva; data e horário obrigatórios.
+- **Validações:** baia entre 1 e 12; peso inicial maior que zero; peso final numérico maior ou igual a zero e menor ou igual ao inicial; quantidade fornecida pode ser zero quando os pesos forem iguais; data e horário obrigatórios.
 - **Relatórios:** resumo do dia selecionado, total geral, quantidade de tratos, média por trato e total por baia; histórico recente com filtros.
 - **Rota:** `/` para o lançamento rápido; `/admin` para o painel administrativo.
 - **Diagnóstico e operação:** manter o runtime na porta 3000, servir `public/manus-routes.json`, executar `pnpm check`, `pnpm build` e validar a API de saúde.

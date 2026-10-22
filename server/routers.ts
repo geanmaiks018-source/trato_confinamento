@@ -15,11 +15,11 @@ const feedingFields = {
 };
 
 const feedingInput = z.object(feedingFields).superRefine((input, ctx) => {
+  if (input.initialWeight <= 0) {
+    ctx.addIssue({ code: "custom", path: ["initialWeight"], message: "O peso inicial deve ser maior que zero." });
+  }
   if (input.finalWeight > input.initialWeight) {
     ctx.addIssue({ code: "custom", path: ["finalWeight"], message: "O peso final não pode ser maior que o peso inicial." });
-  }
-  if (input.initialWeight - input.finalWeight <= 0) {
-    ctx.addIssue({ code: "custom", path: ["finalWeight"], message: "A diferença entre os pesos deve ser maior que zero." });
   }
 });
 

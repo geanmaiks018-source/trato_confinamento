@@ -33,7 +33,7 @@ export default function Admin() {
   const isAdmin = auth.user?.role === "admin";
   const filters = { date: selectedDate, baia: selectedBaia ? Number(selectedBaia) : undefined };
   const list = trpc.feedings.adminList.useQuery(filters, { enabled: isAdmin, retry: false });
-  const summary = trpc.feedings.adminSummary.useQuery({ date: selectedDate }, { enabled: isAdmin, retry: false });
+  const summary = trpc.feedings.adminSummary.useQuery(filters, { enabled: isAdmin, retry: false });
   const update = trpc.feedings.adminUpdate.useMutation({ onSuccess: async () => { toast.success("Lançamento atualizado."); setEditing(null); await Promise.all([utils.feedings.adminList.invalidate(), utils.feedings.adminSummary.invalidate()]); } });
   const remove = trpc.feedings.adminDelete.useMutation({ onSuccess: async () => { toast.success("Lançamento excluído."); await Promise.all([utils.feedings.adminList.invalidate(), utils.feedings.adminSummary.invalidate()]); } });
 
@@ -51,7 +51,7 @@ export default function Admin() {
     if (!editing) return;
     const initialWeight = Number(editing.form.initialWeight.replace(",", "."));
     const finalWeight = Number(editing.form.finalWeight.replace(",", "."));
-    if (!editing.form.date || !editing.form.time || !initialWeight || finalWeight < 0 || finalWeight >= initialWeight) {
+    if (!editing.form.date || !editing.form.time || initialWeight <= 0 || finalWeight < 0 || finalWeight > initialWeight) {
       toast.error("Confira os dados e os pesos do lançamento.");
       return;
     }

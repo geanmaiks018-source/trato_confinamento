@@ -35,13 +35,13 @@ export default function Home() {
   const invalidOrder = initialWeight !== "" && finalWeight !== "" && final > initial;
 
   const canSubmit = useMemo(() => {
-    return Boolean(date && time && baia && initialWeight && finalWeight && initial > final && !invalidOrder);
+    return Boolean(date && time && baia && initialWeight && finalWeight && initial > 0 && final >= 0 && initial >= final && !invalidOrder);
   }, [date, time, baia, initialWeight, finalWeight, initial, invalidOrder]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmit) {
-      toast.error("Confira os pesos: o peso inicial precisa ser maior que o peso final.");
+      toast.error("Confira os pesos: o peso inicial precisa ser maior que zero e o peso final não pode ser maior.");
       return;
     }
     try {

@@ -5,7 +5,7 @@
 - [x] A pessoa responsável consegue registrar pelo celular cada trato realizado no dia, inclusive vários tratos para a mesma baia.
 - [x] O formulário oferece as 12 baias, data, horário, peso inicial do transbordo em quilogramas, peso final do transbordo em quilogramas e observação opcional.
 - [x] O sistema calcula a ração colocada como peso inicial menos peso final e mostra o resultado antes do envio.
-- [x] O sistema impede envio quando a baia não está entre 1 e 12, os pesos não são números válidos ou o peso final é maior que o inicial.
+- [x] O sistema impede envio quando a baia não está entre 1 e 12, o peso inicial não é maior que zero, os pesos não são números válidos ou o peso final é maior que o inicial.
 - [x] Após o envio bem-sucedido, o sistema grava o lançamento e deixa o formulário pronto para o próximo trato.
 
 ## Painel administrativo
