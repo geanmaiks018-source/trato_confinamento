@@ -67,11 +67,8 @@ export default function Home() {
     <div className="app-shell">
       <header className="topbar">
         <div className="brand-lockup">
-          <div className="brand-mark"><Scale size={22} strokeWidth={2.5} /></div>
-          <div>
-            <div className="brand-name">Trato<span>Controle</span></div>
-            <div className="brand-caption">Confinamento em dia</div>
-          </div>
+          <img className="company-logo" src="/agropecuaria-prando.jpeg" alt="Logo Agropecuária Prando" />
+          <div className="company-name">AGROPECUARIA PRANDO</div>
         </div>
         <nav className="topnav" aria-label="Navegação principal">
           <a className="nav-link active" href="#registrar">Registrar trato</a>

@@ -32,7 +32,9 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 
 .app-shell { min-height: 100vh; background: var(--sand); }
 .topbar { height: 82px; padding: 0 clamp(20px, 5vw, 72px); display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.85); backdrop-filter: blur(14px); position: relative; z-index: 3; }
-.brand-lockup { display: flex; gap: 11px; align-items: center; }
+.brand-lockup { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.company-logo { display: block; width: 54px; height: 40px; object-fit: contain; object-position: center; background: #fff; }
+.company-name { color: var(--petrol-deep); font-size: 9px; font-weight: 900; letter-spacing: .08em; line-height: 1; white-space: nowrap; }
 .brand-mark { height: 42px; width: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--petrol); color: #d8ebe5; box-shadow: 0 7px 17px rgba(15, 76, 92, .2); }
 .brand-name { color: var(--petrol-deep); font-weight: 800; font-size: 18px; letter-spacing: -.05em; line-height: 1.05; }
 .brand-name span { color: var(--grass); }
