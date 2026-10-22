@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, CalendarDays, Edit3, FileText, LogIn, LogOut, RefreshCw, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, Edit3, FileSpreadsheet, FileText, LogIn, LogOut, RefreshCw, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { startLogin } from "@/const";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import * as XLSX from "xlsx";
 
 function localDate() {
   const now = new Date();
@@ -47,6 +48,29 @@ export default function Admin() {
     if (window.confirm("Excluir este lançamento? Esta ação não pode ser desfeita.")) await remove.mutateAsync({ id });
   }
 
+  function exportToExcel() {
+    const rows = list.data ?? [];
+    if (!rows.length) {
+      toast.error("Não há lançamentos para exportar com os filtros atuais.");
+      return;
+    }
+    const worksheet = XLSX.utils.json_to_sheet(rows.map(item => ({
+      Data: formatDate(item.date),
+      Horário: item.time,
+      Baia: `Baia ${item.baia}`,
+      "Peso inicial (kg)": Number(item.initialWeight),
+      "Peso final (kg)": Number(item.finalWeight),
+      "Ração colocada (kg)": Number(item.feedAmount),
+      Observação: item.observation || "",
+    })));
+    worksheet["!cols"] = [{ wch: 14 }, { wch: 10 }, { wch: 10 }, { wch: 19 }, { wch: 17 }, { wch: 22 }, { wch: 38 }];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Lançamentos");
+    const baiaLabel = selectedBaia ? `-baia-${selectedBaia}` : "-todas-baias";
+    XLSX.writeFile(workbook, `lancamentos-${selectedDate}${baiaLabel}.xlsx`);
+    toast.success(`${rows.length} lançamento(s) exportado(s) para Excel.`);
+  }
+
   async function saveEdit() {
     if (!editing) return;
     const initialWeight = Number(editing.form.initialWeight.replace(",", "."));
@@ -65,7 +89,7 @@ export default function Admin() {
   return <div className="admin-shell">
     <header className="topbar admin-topbar"><div className="brand-lockup"><img className="company-logo" src="/agropecuaria-prando.jpeg" alt="Logo Agropecuária Prando" /><div className="company-name">AGROPECUARIA PRANDO</div></div><div className="admin-user"><span>{auth.user.name || auth.user.email || "Administrador"}</span><button onClick={() => auth.logout()} aria-label="Sair"><LogOut size={16} /></button></div></header>
     <main className="admin-content">
-      <div className="admin-heading"><div><Link href="/" className="back-link"><ArrowLeft size={15} /> Registro operacional</Link><h1>Fechamento do dia</h1><p>Acompanhe o consumo de ração por baia e por trato.</p></div><button className="secondary-action" onClick={() => { list.refetch(); summary.refetch(); }}><RefreshCw size={16} className={list.isFetching ? "spin" : ""} /> Atualizar</button></div>
+      <div className="admin-heading"><div><Link href="/" className="back-link"><ArrowLeft size={15} /> Registro operacional</Link><h1>Fechamento do dia</h1><p>Acompanhe o consumo de ração por baia e por trato.</p></div><div className="admin-heading-actions"><button className="export-action" onClick={exportToExcel} disabled={list.isLoading || !list.data?.length}><FileSpreadsheet size={16} /> Exportar Excel</button><button className="secondary-action" onClick={() => { list.refetch(); summary.refetch(); }}><RefreshCw size={16} className={list.isFetching ? "spin" : ""} /> Atualizar</button></div></div>
       <section className="filter-bar"><div className="filter-field"><CalendarDays size={16} /><label>Data<input type="date" value={selectedDate} onChange={event => setSelectedDate(event.target.value)} /></label></div><div className="filter-field"><Search size={16} /><label>Baia<select value={selectedBaia} onChange={event => setSelectedBaia(event.target.value)}><option value="">Todas as baias</option>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>Baia {index + 1}</option>)}</select></label></div><div className="filter-date-label">Exibindo <strong>{formatDate(selectedDate)}</strong></div></section>
       <section className="summary-grid"><div className="metric-card accent"><span className="metric-label">TOTAL DE RAÇÃO</span><strong>{kg(summary.data?.total ?? 0)}</strong><small>no dia selecionado</small></div><div className="metric-card"><span className="metric-label">TRATOS REALIZADOS</span><strong>{summary.data?.count ?? 0}</strong><small>lançamentos no dia</small></div><div className="metric-card"><span className="metric-label">MÉDIA POR TRATO</span><strong>{kg(summary.data?.average ?? 0)}</strong><small>média calculada</small></div><div className="metric-card status"><span className="metric-label">STATUS</span><strong><span className="status-dot" /> Operação registrada</strong><small>dados salvos no sistema</small></div></section>
       <section className="baia-section"><div className="section-heading"><div><span className="section-kicker">DISTRIBUIÇÃO</span><h2>Ração por baia</h2></div><span className="muted-label">12 baias</span></div><div className="baia-grid">{Array.from({ length: 12 }, (_, index) => { const item = summary.data?.byBaia.find(row => row.baia === index + 1); const total = item?.total ?? 0; return <div className={`baia-card ${total ? "filled" : ""}`} key={index + 1}><div className="baia-card-top"><span>Baia {index + 1}</span><strong>{total.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}<small> kg</small></strong></div><div className="bar-track"><div className="bar-fill" style={{ width: `${Math.max(total ? 5 : 0, (total / maxBaia) * 100)}%` }} /></div><small>{item?.count ?? 0} {item?.count === 1 ? "trato" : "tratos"}</small></div>; })}</div></section>
