@@ -322,6 +322,9 @@ class SDKServer {
       lastSignedIn: signedInAt,
     });
 
+    await db.ensureFirstUserAdmin(user.openId);
+    user = await db.getUserByOpenId(user.openId) ?? user;
+
     return user;
   }
 }

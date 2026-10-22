@@ -54,6 +54,21 @@ export async function getUserByOpenId(openId: string) {
   return result[0];
 }
 
+/**
+ * Bootstrap the application's first administrator. The platform may not expose
+ * OWNER_OPEN_ID in every deployment, so the first authenticated account becomes
+ * the owner of the application's admin panel. Once an admin exists, roles are
+ * never elevated by this fallback.
+ */
+export async function ensureFirstUserAdmin(openId: string) {
+  const db = await getDb();
+  if (!db) return;
+  const admins = await db.select({ count: sql<number>`COUNT(*)` }).from(users).where(eq(users.role, "admin"));
+  if (Number(admins[0]?.count ?? 0) === 0) {
+    await db.update(users).set({ role: "admin" }).where(eq(users.openId, openId));
+  }
+}
+
 export async function createFeeding(input: InsertFeeding) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
