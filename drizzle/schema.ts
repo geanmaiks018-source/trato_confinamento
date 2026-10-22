@@ -1,17 +1,8 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { double, index, int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
 
-/**
- * Core user table backing auth flow.
- * Extend this file with additional tables as your product grows.
- * Columns use camelCase to match both database fields and generated types.
- */
+/** Core user table backing auth flow. */
 export const users = mysqlTable("users", {
-  /**
-   * Surrogate primary key. Auto-incremented numeric value managed by the database.
-   * Use this for relations between tables.
-   */
   id: int("id").autoincrement().primaryKey(),
-  /** Manus OAuth identifier (openId) returned from the OAuth callback. Unique per user. */
   openId: varchar("openId", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
@@ -25,4 +16,26 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+export const feedings = mysqlTable(
+  "feedings",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    date: varchar("date", { length: 10 }).notNull(),
+    time: varchar("time", { length: 5 }).notNull(),
+    baia: int("baia").notNull(),
+    initialWeight: double("initialWeight").notNull(),
+    finalWeight: double("finalWeight").notNull(),
+    feedAmount: double("feedAmount").notNull(),
+    observation: text("observation"),
+    createdBy: int("createdBy"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => ({
+    dateIdx: index("feedings_date_idx").on(table.date),
+    baiaIdx: index("feedings_baia_idx").on(table.baia),
+  }),
+);
+
+export type Feeding = typeof feedings.$inferSelect;
+export type InsertFeeding = typeof feedings.$inferInsert;

@@ -1,11 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
-import { ENV } from './_core/env';
+import { feedings, InsertFeeding, users } from "../drizzle/schema";
+import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
-// Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
@@ -18,74 +17,116 @@ export async function getDb() {
   return _db;
 }
 
-export async function upsertUser(user: InsertUser): Promise<void> {
-  if (!user.openId) {
-    throw new Error("User openId is required for upsert");
-  }
-
+export async function upsertUser(user: typeof users.$inferInsert): Promise<void> {
+  if (!user.openId) throw new Error("User openId is required for upsert");
   const db = await getDb();
-  if (!db) {
-    throw new Error("Database is not available");
+  if (!db) throw new Error("Database is not available");
+
+  const values: typeof users.$inferInsert = { openId: user.openId };
+  const updateSet: Record<string, unknown> = {};
+  const textFields = ["name", "email", "loginMethod"] as const;
+  for (const field of textFields) {
+    if (user[field] !== undefined) {
+      values[field] = user[field] ?? null;
+      updateSet[field] = user[field] ?? null;
+    }
   }
-
-  try {
-    const values: InsertUser = {
-      openId: user.openId,
-    };
-    const updateSet: Record<string, unknown> = {};
-
-    const textFields = ["name", "email", "loginMethod"] as const;
-    type TextField = (typeof textFields)[number];
-
-    const assignNullable = (field: TextField) => {
-      const value = user[field];
-      if (value === undefined) return;
-      const normalized = value ?? null;
-      values[field] = normalized;
-      updateSet[field] = normalized;
-    };
-
-    textFields.forEach(assignNullable);
-
-    if (user.lastSignedIn !== undefined) {
-      values.lastSignedIn = user.lastSignedIn;
-      updateSet.lastSignedIn = user.lastSignedIn;
-    }
-    if (user.role !== undefined) {
-      values.role = user.role;
-      updateSet.role = user.role;
-    } else if (user.openId === ENV.ownerOpenId) {
-      values.role = 'admin';
-      updateSet.role = 'admin';
-    }
-
-    if (!values.lastSignedIn) {
-      values.lastSignedIn = new Date();
-    }
-
-    if (Object.keys(updateSet).length === 0) {
-      updateSet.lastSignedIn = new Date();
-    }
-
-    await db.insert(users).values(values).onDuplicateKeyUpdate({
-      set: updateSet,
-    });
-  } catch (error) {
-    console.error("[Database] Failed to upsert user:", error);
-    throw error;
+  if (user.lastSignedIn !== undefined) {
+    values.lastSignedIn = user.lastSignedIn;
+    updateSet.lastSignedIn = user.lastSignedIn;
   }
+  if (user.role !== undefined) {
+    values.role = user.role;
+    updateSet.role = user.role;
+  } else if (user.openId === ENV.ownerOpenId) {
+    values.role = "admin";
+    updateSet.role = "admin";
+  }
+  values.lastSignedIn ??= new Date();
+  if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
+  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
 }
 
 export async function getUserByOpenId(openId: string) {
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot get user: database not available");
-    return undefined;
-  }
-
+  if (!db) return undefined;
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
-  return result.length > 0 ? result[0] : undefined;
+  return result[0];
 }
 
-// TODO: add feature queries here as your schema grows.
+export async function createFeeding(input: InsertFeeding) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const result = await db.insert(feedings).values(input);
+  return Number(result[0].insertId);
+}
+
+export type FeedingFilters = {
+  date?: string;
+  fromDate?: string;
+  toDate?: string;
+  baia?: number;
+};
+
+function feedingConditions(filters: FeedingFilters) {
+  const conditions = [];
+  if (filters.date) conditions.push(eq(feedings.date, filters.date));
+  if (filters.fromDate) conditions.push(gte(feedings.date, filters.fromDate));
+  if (filters.toDate) conditions.push(lte(feedings.date, filters.toDate));
+  if (filters.baia) conditions.push(eq(feedings.baia, filters.baia));
+  return conditions.length ? and(...conditions) : undefined;
+}
+
+export async function listFeedings(filters: FeedingFilters = {}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const condition = feedingConditions(filters);
+  const query = db.select().from(feedings).orderBy(desc(feedings.date), desc(feedings.time), desc(feedings.id)).limit(500);
+  return condition ? query.where(condition) : query;
+}
+
+export async function getFeedingSummary(filters: FeedingFilters = {}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const condition = feedingConditions(filters);
+  const totalsQuery = db
+    .select({
+      total: sql<number>`COALESCE(SUM(${feedings.feedAmount}), 0)`,
+      count: sql<number>`COUNT(${feedings.id})`,
+      average: sql<number>`COALESCE(AVG(${feedings.feedAmount}), 0)`,
+    })
+    .from(feedings);
+  const byBaiaQuery = db
+    .select({
+      baia: feedings.baia,
+      total: sql<number>`COALESCE(SUM(${feedings.feedAmount}), 0)`,
+      count: sql<number>`COUNT(${feedings.id})`,
+    })
+    .from(feedings)
+    .groupBy(feedings.baia)
+    .orderBy(feedings.baia);
+
+  const [totalsRows, byBaiaRows] = await Promise.all([
+    condition ? totalsQuery.where(condition) : totalsQuery,
+    condition ? byBaiaQuery.where(condition) : byBaiaQuery,
+  ]);
+  const totals = totalsRows[0] ?? { total: 0, count: 0, average: 0 };
+  return {
+    total: Number(totals.total),
+    count: Number(totals.count),
+    average: Number(totals.average),
+    byBaia: byBaiaRows.map(row => ({ baia: Number(row.baia), total: Number(row.total), count: Number(row.count) })),
+  };
+}
+
+export async function updateFeeding(id: number, input: Partial<InsertFeeding>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(feedings).set(input).where(eq(feedings.id, id));
+}
+
+export async function deleteFeeding(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(feedings).where(eq(feedings.id, id));
+}
