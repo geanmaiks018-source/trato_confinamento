@@ -6,6 +6,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 
 const feedingFields = {
+  clientId: z.string().min(10).max(64).optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe uma data válida."),
   time: z.string().regex(/^\d{2}:\d{2}$/, "Informe um horário válido."),
   baia: z.number().int().min(1).max(12),

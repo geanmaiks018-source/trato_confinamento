@@ -32,6 +32,11 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 
 .app-shell { min-height: 100vh; background: var(--sand); }
 .topbar { height: 82px; padding: 0 clamp(20px, 5vw, 72px); display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.85); backdrop-filter: blur(14px); position: relative; z-index: 3; }
+.connectivity-banner { min-height: 36px; padding: 8px clamp(20px, 5vw, 72px); display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; border-bottom: 1px solid rgba(20, 76, 86, .08); }
+.connectivity-banner.online { color: #3d7259; background: #f3faf4; }
+.connectivity-banner.offline { color: #8a5a22; background: #fff8e8; }
+.connectivity-banner strong { margin-left: auto; font-size: 10px; letter-spacing: .04em; text-transform: uppercase; }
+.connectivity-icon { display: grid; place-items: center; }
 .brand-lockup { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
 .company-logo { display: block; width: 54px; height: 40px; object-fit: contain; object-position: center; background: #fff; }
 .company-name { color: var(--petrol-deep); font-size: 9px; font-weight: 900; letter-spacing: .08em; line-height: 1; white-space: nowrap; }

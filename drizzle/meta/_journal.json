@@ -15,6 +15,13 @@
       "when": 1788786000000,
       "tag": "0001_feedings",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1788786600000,
+      "tag": "0002_offline_client_id",
+      "breakpoints": true
     }
   ]
 }

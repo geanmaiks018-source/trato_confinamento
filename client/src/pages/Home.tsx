@@ -1,9 +1,10 @@
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
-import { ArrowRight, CheckCircle2, ClipboardList, Droplets, Menu, Scale, ShieldCheck, Truck } from "lucide-react";
+import { ArrowRight, CheckCircle2, Cloud, Droplets, Menu, ShieldCheck, Truck, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
+import { enqueueFeeding, getPendingFeedings, makeClientId, removePendingFeeding, type FeedingPayload } from "@/offlineQueue";
 
 function localDate() {
   const now = new Date();
@@ -27,7 +28,41 @@ export default function Home() {
   const [initialWeight, setInitialWeight] = useState("");
   const [finalWeight, setFinalWeight] = useState("");
   const [observation, setObservation] = useState("");
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const [pendingCount, setPendingCount] = useState(() => typeof window === "undefined" ? 0 : getPendingFeedings().length);
   const createFeeding = trpc.feedings.create.useMutation();
+
+  const refreshQueue = useCallback(() => setPendingCount(getPendingFeedings().length), []);
+  const syncPending = useCallback(async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    for (const item of getPendingFeedings()) {
+      try {
+        await createFeeding.mutateAsync(item);
+        removePendingFeeding(item.clientId);
+      } catch {
+        break;
+      }
+    }
+    refreshQueue();
+  }, [createFeeding, refreshQueue]);
+
+  useEffect(() => {
+    const updateConnection = () => {
+      const online = navigator.onLine;
+      setIsOnline(online);
+      refreshQueue();
+      if (online) void syncPending();
+    };
+    window.addEventListener("online", updateConnection);
+    window.addEventListener("offline", updateConnection);
+    window.addEventListener("tratocontrole:queue-changed", refreshQueue);
+    void syncPending();
+    return () => {
+      window.removeEventListener("online", updateConnection);
+      window.removeEventListener("offline", updateConnection);
+      window.removeEventListener("tratocontrole:queue-changed", refreshQueue);
+    };
+  }, [refreshQueue, syncPending]);
 
   const initial = numberValue(initialWeight);
   const final = numberValue(finalWeight);
@@ -44,21 +79,40 @@ export default function Home() {
       toast.error("Confira os pesos: o peso inicial precisa ser maior que zero e o peso final não pode ser maior.");
       return;
     }
-    try {
-      const result = await createFeeding.mutateAsync({
-        date,
-        time,
-        baia: Number(baia),
-        initialWeight: initial,
-        finalWeight: final,
-        observation: observation.trim() || null,
-      });
-      toast.success(`Trato da Baia ${baia} registrado`, { description: `${result.feedAmount.toFixed(2)} kg de ração colocada.` });
+    const payload: FeedingPayload = {
+      clientId: makeClientId(),
+      date,
+      time,
+      baia: Number(baia),
+      initialWeight: initial,
+      finalWeight: final,
+      observation: observation.trim() || null,
+    };
+    const clearForm = () => {
       setInitialWeight("");
       setFinalWeight("");
       setObservation("");
       setTime(localTime());
+    };
+    if (!navigator.onLine) {
+      enqueueFeeding(payload);
+      refreshQueue();
+      clearForm();
+      toast.success(`Trato da Baia ${baia} salvo no celular`, { description: "Será sincronizado automaticamente quando a internet voltar." });
+      return;
+    }
+    try {
+      const result = await createFeeding.mutateAsync(payload);
+      toast.success(`Trato da Baia ${baia} registrado`, { description: `${result.feedAmount.toFixed(2)} kg de ração colocada.` });
+      clearForm();
     } catch (error) {
+      if (!navigator.onLine || error instanceof TypeError) {
+        enqueueFeeding(payload);
+        refreshQueue();
+        clearForm();
+        toast.success(`Trato da Baia ${baia} salvo no celular`, { description: "A conexão caiu. O lançamento será sincronizado automaticamente." });
+        return;
+      }
       toast.error(error instanceof Error ? error.message : "Não foi possível registrar o trato.");
     }
   }
@@ -77,6 +131,7 @@ export default function Home() {
         <button className="mobile-menu" aria-label="Menu"><Menu size={21} /></button>
       </header>
 
+      <div className={`connectivity-banner ${isOnline ? "online" : "offline"}`}><span className="connectivity-icon">{isOnline ? <Cloud size={16} /> : <WifiOff size={16} />}</span><span>{isOnline ? "Conectado à internet" : "Sem internet — lançamentos serão salvos no celular"}</span>{pendingCount > 0 && <strong>{pendingCount} pendente{pendingCount === 1 ? "" : "s"} para sincronizar</strong>}</div>
       <main className="main-content" id="registrar">
         <section className="hero-row">
           <div>

@@ -20,6 +20,7 @@ export const feedings = mysqlTable(
   "feedings",
   {
     id: int("id").autoincrement().primaryKey(),
+    clientId: varchar("clientId", { length: 64 }),
     date: varchar("date", { length: 10 }).notNull(),
     time: varchar("time", { length: 5 }).notNull(),
     baia: int("baia").notNull(),

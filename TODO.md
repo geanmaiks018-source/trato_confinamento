@@ -21,6 +21,9 @@
 - [x] Os lançamentos persistem no banco gerenciado e suportam múltiplos registros por dia e por baia.
 - [x] O acesso administrativo usa a autenticação existente e respeita o papel `admin`.
 - [x] O servidor expõe `/api/health`, o manifesto `manus-routes.json` descreve `/` e `/admin`, e o projeto passa em `pnpm check` e `pnpm build`.
+- [x] O formulário funciona sem internet após a instalação: lançamentos pendentes ficam salvos no celular, aparecem com status de pendência e sincronizam automaticamente quando a conexão volta.
+- [x] A sincronização offline usa um identificador do dispositivo para evitar duplicidade quando a conexão cai depois do envio.
+- [x] O aplicativo possui manifest próprio e service worker para reabrir o formulário instalado sem conexão.
 
 ## Evidências
 

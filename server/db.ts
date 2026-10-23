@@ -72,6 +72,10 @@ export async function ensureFirstUserAdmin(openId: string) {
 export async function createFeeding(input: InsertFeeding) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
+  if (input.clientId) {
+    const existing = await db.select({ id: feedings.id }).from(feedings).where(eq(feedings.clientId, input.clientId)).limit(1);
+    if (existing[0]) return Number(existing[0].id);
+  }
   const result = await db.insert(feedings).values(input);
   return Number(result[0].insertId);
 }

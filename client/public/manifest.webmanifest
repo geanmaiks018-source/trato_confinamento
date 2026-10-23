@@ -1,0 +1,19 @@
+{
+  "name": "Agropecuária Prando — Controle de Trato",
+  "short_name": "Trato Prando",
+  "description": "Registro offline e online dos tratos do confinamento.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f6f1",
+  "theme_color": "#0f4c5c",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/agropecuaria-prando-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
