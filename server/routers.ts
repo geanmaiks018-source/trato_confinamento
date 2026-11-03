@@ -1,9 +1,10 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { createFeeding, deleteFeeding, getFeedingSummary, listFeedings, updateFeeding } from "./db";
+import { createFeeding, createLocalUser, deleteFeeding, deleteLocalUser, getFeedingSummary, getLocalUserByUsername, listFeedings, listLocalUsers, updateFeeding } from "./db";
 import { publicProcedure, router, adminProcedure } from "./_core/trpc";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
+import { createLocalSession, hashPassword, LOCAL_COOKIE_NAME, verifyPassword } from "./_core/localAuth";
 
 const feedingFields = {
   clientId: z.string().min(10).max(64).optional(),
@@ -42,6 +43,32 @@ export const appRouter = router({
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      if (ctx.req.headers.cookie?.includes(`${LOCAL_COOKIE_NAME}=`)) {
+        ctx.res.clearCookie(LOCAL_COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      }
+      return { success: true } as const;
+    }),
+    localLogin: publicProcedure.input(z.object({ username: z.string().trim().min(3).max(64), password: z.string().min(6).max(128) })).mutation(async ({ input, ctx }) => {
+      const user = await getLocalUserByUsername(input.username.trim().toLowerCase());
+      if (!user?.passwordHash || !verifyPassword(input.password, user.passwordHash)) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Usuário ou senha inválidos." });
+      }
+      const token = await createLocalSession(user.id);
+      ctx.res.cookie(LOCAL_COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: 30 * 24 * 60 * 60 * 1000 });
+      return { id: user.id, username: user.username, name: user.name, role: user.role };
+    }),
+    localUsers: adminProcedure.query(async () => listLocalUsers()),
+    createLocalUser: adminProcedure.input(z.object({ username: z.string().trim().toLowerCase().min(3).max(64).regex(/^[a-z0-9._-]+$/, "Use apenas letras, números, ponto, hífen ou sublinhado."), password: z.string().min(6).max(128) })).mutation(async ({ input }) => {
+      try {
+        const id = await createLocalUser(input.username, hashPassword(input.password));
+        return { id };
+      } catch (error) {
+        if (error instanceof Error && error.message === "USERNAME_TAKEN") throw new TRPCError({ code: "CONFLICT", message: "Esse usuário já existe." });
+        throw error;
+      }
+    }),
+    deleteLocalUser: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input }) => {
+      await deleteLocalUser(input.id);
       return { success: true } as const;
     }),
   }),

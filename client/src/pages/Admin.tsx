@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, CalendarDays, Edit3, FileSpreadsheet, FileText, LogIn, LogOut, RefreshCw, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, Edit3, FileSpreadsheet, FileText, LogIn, LogOut, RefreshCw, Search, ShieldCheck, Trash2, UserPlus, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { startLogin } from "@/const";
@@ -32,6 +32,8 @@ export default function Admin() {
   const [toDate, setToDate] = useState(localDate);
   const [selectedBaia, setSelectedBaia] = useState("");
   const [editing, setEditing] = useState<{ id: number; form: EditForm } | null>(null);
+  const [newUsername, setNewUsername] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const utils = trpc.useUtils();
   const isAdmin = auth.user?.role === "admin";
   const filters = { fromDate, toDate, baia: selectedBaia ? Number(selectedBaia) : undefined };
@@ -39,6 +41,9 @@ export default function Admin() {
   const summary = trpc.feedings.adminSummary.useQuery(filters, { enabled: isAdmin, retry: false });
   const update = trpc.feedings.adminUpdate.useMutation({ onSuccess: async () => { toast.success("Lançamento atualizado."); setEditing(null); await Promise.all([utils.feedings.adminList.invalidate(), utils.feedings.adminSummary.invalidate()]); } });
   const remove = trpc.feedings.adminDelete.useMutation({ onSuccess: async () => { toast.success("Lançamento excluído."); await Promise.all([utils.feedings.adminList.invalidate(), utils.feedings.adminSummary.invalidate()]); } });
+  const localUsers = trpc.auth.localUsers.useQuery(undefined, { enabled: isAdmin, retry: false });
+  const createLocalUser = trpc.auth.createLocalUser.useMutation({ onSuccess: async () => { toast.success("Usuário criado."); setNewUsername(""); setNewPassword(""); await localUsers.refetch(); } });
+  const deleteLocalUser = trpc.auth.deleteLocalUser.useMutation({ onSuccess: async () => { toast.success("Usuário removido."); await localUsers.refetch(); } });
 
   const maxBaia = useMemo(() => Math.max(...(summary.data?.byBaia.map(item => item.total) ?? [1]), 1), [summary.data]);
 
@@ -48,6 +53,19 @@ export default function Admin() {
 
   async function confirmDelete(id: number) {
     if (window.confirm("Excluir este lançamento? Esta ação não pode ser desfeita.")) await remove.mutateAsync({ id });
+  }
+
+  async function handleCreateLocalUser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      await createLocalUser.mutateAsync({ username: newUsername, password: newPassword });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível criar o usuário.");
+    }
+  }
+
+  async function handleDeleteLocalUser(id: number, username: string | null) {
+    if (username && window.confirm(`Remover o usuário ${username}?`)) await deleteLocalUser.mutateAsync({ id });
   }
 
   function exportToExcel() {
@@ -92,6 +110,7 @@ export default function Admin() {
     <header className="topbar admin-topbar"><div className="brand-lockup"><img className="company-logo" src="/agropecuaria-prando.jpeg" alt="Logo Agropecuária Prando" /><div className="company-name">AGROPECUARIA PRANDO</div></div><div className="admin-user"><span>{auth.user.name || auth.user.email || "Administrador"}</span><button onClick={() => auth.logout()} aria-label="Sair"><LogOut size={16} /></button></div></header>
     <main className="admin-content">
       <div className="admin-heading"><div><Link href="/" className="back-link"><ArrowLeft size={15} /> Registro operacional</Link><h1>Fechamento do dia</h1><p>Acompanhe o consumo de ração por baia e por trato.</p></div><div className="admin-heading-actions"><button className="export-action" onClick={exportToExcel} disabled={list.isLoading || !list.data?.length}><FileSpreadsheet size={16} /> Exportar Excel</button><button className="secondary-action" onClick={() => { list.refetch(); summary.refetch(); }}><RefreshCw size={16} className={list.isFetching ? "spin" : ""} /> Atualizar</button></div></div>
+      <section className="user-management"><div><span className="section-kicker">ACESSOS OPERACIONAIS</span><h2>Usuários sem e-mail</h2><p>Crie logins para os operadores registrarem tratos. Eles não podem editar ou excluir dados.</p></div><form className="user-create-form" onSubmit={handleCreateLocalUser}><input aria-label="Novo usuário" value={newUsername} onChange={event => setNewUsername(event.target.value)} placeholder="Usuário" minLength={3} required /><input aria-label="Senha do novo usuário" type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)} placeholder="Senha (mín. 6 caracteres)" minLength={6} required /><button className="primary-action compact" type="submit" disabled={createLocalUser.isPending}><UserPlus size={15} /> {createLocalUser.isPending ? "Criando..." : "Criar usuário"}</button></form>{localUsers.data?.length ? <div className="user-list">{localUsers.data.map(user => <div className="user-row" key={user.id}><span><UserRound size={15} /> {user.username}</span><button className="icon-danger" onClick={() => handleDeleteLocalUser(user.id, user.username)} aria-label={`Remover ${user.username}`}><Trash2 size={15} /></button></div>)}</div> : <small className="muted-label">Nenhum operador cadastrado.</small>}</section>
       <section className="filter-bar"><div className="filter-field"><CalendarDays size={16} /><label>Data inicial<input type="date" value={fromDate} max={toDate || undefined} onChange={event => setFromDate(event.target.value)} /></label></div><div className="filter-field"><CalendarDays size={16} /><label>Data final<input type="date" value={toDate} min={fromDate || undefined} onChange={event => setToDate(event.target.value)} /></label></div><div className="filter-field"><Search size={16} /><label>Baia<select value={selectedBaia} onChange={event => setSelectedBaia(event.target.value)}><option value="">Todas as baias</option>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>Baia {index + 1}</option>)}</select></label></div><div className="filter-date-label">Período <strong>{formatDate(fromDate)} a {formatDate(toDate)}</strong></div></section>
       <section className="summary-grid"><div className="metric-card accent"><span className="metric-label">TOTAL DE RAÇÃO</span><strong>{kg(summary.data?.total ?? 0)}</strong><small>no dia selecionado</small></div><div className="metric-card"><span className="metric-label">TRATOS REALIZADOS</span><strong>{summary.data?.count ?? 0}</strong><small>lançamentos no dia</small></div><div className="metric-card"><span className="metric-label">MÉDIA POR TRATO</span><strong>{kg(summary.data?.average ?? 0)}</strong><small>média calculada</small></div><div className="metric-card status"><span className="metric-label">STATUS</span><strong><span className="status-dot" /> Operação registrada</strong><small>dados salvos no sistema</small></div></section>
       <section className="baia-section"><div className="section-heading"><div><span className="section-kicker">DISTRIBUIÇÃO</span><h2>Ração por baia</h2></div><span className="muted-label">12 baias</span></div><div className="baia-grid">{Array.from({ length: 12 }, (_, index) => { const item = summary.data?.byBaia.find(row => row.baia === index + 1); const total = item?.total ?? 0; return <div className={`baia-card ${total ? "filled" : ""}`} key={index + 1}><div className="baia-card-top"><span>Baia {index + 1}</span><strong>{total.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}<small> kg</small></strong></div><div className="bar-track"><div className="bar-fill" style={{ width: `${Math.max(total ? 5 : 0, (total / maxBaia) * 100)}%` }} /></div><small>{item?.count ?? 0} {item?.count === 1 ? "trato" : "tratos"}</small></div>; })}</div></section>

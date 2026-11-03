@@ -51,12 +51,18 @@ export function useAuth(options?: UseAuthOptions) {
   }, [logoutMutation, utils]);
 
   const state = useMemo(() => {
-    localStorage.setItem(
-      "manus-runtime-user-info",
-      JSON.stringify(meQuery.data)
-    );
+    let cachedUser = meQuery.data ?? null;
+    if (!cachedUser && typeof navigator !== "undefined" && !navigator.onLine) {
+      try {
+        const raw = localStorage.getItem("manus-runtime-user-info");
+        cachedUser = raw && raw !== "undefined" ? JSON.parse(raw) : null;
+      } catch {
+        cachedUser = null;
+      }
+    }
+    if (cachedUser) localStorage.setItem("manus-runtime-user-info", JSON.stringify(cachedUser));
     return {
-      user: meQuery.data ?? null,
+      user: cachedUser,
       loading: meQuery.isLoading || logoutMutation.isPending,
       error: meQuery.error ?? logoutMutation.error ?? null,
       isAuthenticated: Boolean(meQuery.data),

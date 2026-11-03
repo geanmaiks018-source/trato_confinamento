@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { feedings, InsertFeeding, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
@@ -52,6 +52,47 @@ export async function getUserByOpenId(openId: string) {
   if (!db) return undefined;
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
   return result[0];
+}
+
+export async function getUserById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return result[0];
+}
+
+export async function getLocalUserByUsername(username: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.username, username)).limit(1);
+  return result[0];
+}
+
+export async function listLocalUsers() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.select({ id: users.id, username: users.username, name: users.name, createdAt: users.createdAt }).from(users).where(isNotNull(users.username)).orderBy(users.username);
+}
+
+export async function createLocalUser(username: string, passwordHash: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const existing = await getLocalUserByUsername(username);
+  if (existing) throw new Error("USERNAME_TAKEN");
+  const result = await db.insert(users).values({
+    openId: `local_${Date.now()}_${Math.random().toString(36).slice(2, 14)}`,
+    username,
+    passwordHash,
+    name: username,
+    role: "user",
+  });
+  return Number(result[0].insertId);
+}
+
+export async function deleteLocalUser(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(users).where(and(eq(users.id, id), isNotNull(users.username)));
 }
 
 /**

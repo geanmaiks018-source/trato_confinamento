@@ -20,6 +20,8 @@
 
 - [x] Os lançamentos persistem no banco gerenciado e suportam múltiplos registros por dia e por baia.
 - [x] O acesso administrativo usa a autenticação existente e respeita o papel `admin`.
+- [x] O administrador consegue criar e remover usuários operacionais locais com usuário e senha, sem exigir conta de e-mail.
+- [x] Usuários locais podem entrar no formulário de lançamento, mas não conseguem editar, excluir lançamentos ou acessar o painel administrativo.
 - [x] O servidor expõe `/api/health`, o manifesto `manus-routes.json` descreve `/` e `/admin`, e o projeto passa em `pnpm check` e `pnpm build`.
 - [x] O formulário funciona sem internet após a instalação: lançamentos pendentes ficam salvos no celular, aparecem com status de pendência e sincronizam automaticamente quando a conexão volta.
 - [x] A sincronização offline usa um identificador do dispositivo para evitar duplicidade quando a conexão cai depois do envio.

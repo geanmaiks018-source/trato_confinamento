@@ -7,6 +7,7 @@ import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
 import * as db from "../db";
 import { ENV } from "./env";
+import { LOCAL_COOKIE_NAME, verifyLocalSession } from "./localAuth";
 import type {
   ExchangeTokenRequest,
   ExchangeTokenResponse,
@@ -260,6 +261,14 @@ class SDKServer {
     // 1. Prefer the session cookie (regular OAuth login).
     const cookies = this.parseCookies(req.headers.cookie);
     let sessionToken = cookies.get(COOKIE_NAME);
+    const localToken = cookies.get(LOCAL_COOKIE_NAME);
+    if (!sessionToken && !req.headers.authorization && localToken) {
+      const localUserId = await verifyLocalSession(localToken);
+      if (localUserId) {
+        const localUser = await db.getUserById(localUserId);
+        if (localUser?.username && localUser.passwordHash) return localUser;
+      }
+    }
     if (!sessionToken && req.path.startsWith("/api/scheduled/")) {
       const ticket = cookies.get("app_session_id");
       const identity = await this.verifySession(ticket);

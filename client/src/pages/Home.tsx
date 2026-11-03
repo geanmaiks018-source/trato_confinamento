@@ -1,8 +1,10 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
-import { ArrowRight, CheckCircle2, Cloud, Droplets, Menu, ShieldCheck, Truck, WifiOff } from "lucide-react";
+import { ArrowRight, CheckCircle2, Cloud, Droplets, KeyRound, LogIn, Menu, ShieldCheck, Truck, UserRound, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { startLogin } from "@/const";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { enqueueFeeding, getPendingFeedings, makeClientId, removePendingFeeding, type FeedingPayload } from "@/offlineQueue";
 
@@ -22,6 +24,7 @@ function numberValue(value: string) {
 }
 
 export default function Home() {
+  const auth = useAuth();
   const [date, setDate] = useState(localDate);
   const [time, setTime] = useState(localTime);
   const [baia, setBaia] = useState("1");
@@ -31,6 +34,9 @@ export default function Home() {
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const [pendingCount, setPendingCount] = useState(() => typeof window === "undefined" ? 0 : getPendingFeedings().length);
   const createFeeding = trpc.feedings.create.useMutation();
+  const localLogin = trpc.auth.localLogin.useMutation({ onSuccess: async () => { await auth.refresh(); } });
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
 
   const refreshQueue = useCallback(() => setPendingCount(getPendingFeedings().length), []);
   const syncPending = useCallback(async () => {
@@ -117,6 +123,19 @@ export default function Home() {
     }
   }
 
+  async function handleLocalLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      await localLogin.mutateAsync({ username, password });
+      setPassword("");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível entrar.");
+    }
+  }
+
+  if (auth.loading) return <div className="loading-screen"><Cloud className="spin" /> Carregando acesso...</div>;
+  if (!auth.user) return <div className="login-shell"><div className="login-card"><img className="login-logo" src="/agropecuaria-prando.jpeg" alt="Logo Agropecuária Prando" /><div className="company-name">AGROPECUARIA PRANDO</div><span className="section-kicker">ACESSO OPERACIONAL</span><h1>Entrar para registrar trato</h1><p>Use o usuário e a senha fornecidos pelo administrador. Não é necessário ter e-mail.</p><form className="local-login-form" onSubmit={handleLocalLogin}><label><span><UserRound size={14} /> Usuário</span><input autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} placeholder="ex.: operador01" required /></label><label><span><KeyRound size={14} /> Senha</span><input autoComplete="current-password" type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Sua senha" required /></label><button className="primary-action" type="submit" disabled={localLogin.isPending}>{localLogin.isPending ? "Entrando..." : "Entrar no sistema"}<LogIn size={17} /></button></form><div className="login-divider"><span>ou</span></div><Button variant="outline" onClick={startLogin}><LogIn size={17} /> Entrar com conta Manus</Button><small className="login-help">A conta Manus é usada pelo administrador.</small></div></div>;
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -127,6 +146,7 @@ export default function Home() {
         <nav className="topnav" aria-label="Navegação principal">
           <a className="nav-link active" href="#registrar">Registrar trato</a>
           <Link className="nav-link" href="/admin">Painel administrativo <ArrowRight size={15} /></Link>
+          <button className="nav-link nav-logout" onClick={() => void auth.logout()}>Sair</button>
         </nav>
         <button className="mobile-menu" aria-label="Menu"><Menu size={21} /></button>
       </header>
@@ -185,7 +205,7 @@ export default function Home() {
           <div className="flow-items"><div><span>01</span><strong>Pese o transbordo</strong><p>Registre o peso inicial com a ração.</p></div><div><span>02</span><strong>Faça o trato</strong><p>Selecione a baia correta antes de enviar.</p></div><div><span>03</span><strong>Confira o resultado</strong><p>O total colocado é calculado automaticamente.</p></div></div>
         </section>
       </main>
-      <footer className="footer"><span>TratoControle · registro operacional</span><span>Pesos em quilogramas</span></footer>
+      <footer className="footer"><span>TratoControle · registro operacional</span><span>Pesos em quilogramas</span><button className="footer-logout" onClick={() => void auth.logout()}>Sair</button></footer>
     </div>
   );
 }
