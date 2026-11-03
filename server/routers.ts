@@ -58,7 +58,7 @@ export const appRouter = router({
       return { id: user.id, username: user.username, name: user.name, role: user.role };
     }),
     localUsers: adminProcedure.query(async () => listLocalUsers()),
-    createLocalUser: adminProcedure.input(z.object({ username: z.string().trim().toLowerCase().min(3).max(64).regex(/^[a-z0-9._-]+$/, "Use apenas letras, números, ponto, hífen ou sublinhado."), password: z.string().min(6).max(128) })).mutation(async ({ input }) => {
+    createLocalUser: adminProcedure.input(z.object({ username: z.string().trim().toLowerCase().min(3).max(64).regex(/^[\p{L}0-9._ -]+$/u, "Use letras, números, espaços, ponto, hífen ou sublinhado."), password: z.string().min(6).max(128) })).mutation(async ({ input }) => {
       try {
         const id = await createLocalUser(input.username, hashPassword(input.password));
         return { id };
