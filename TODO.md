@@ -11,6 +11,10 @@
 ## Painel administrativo
 
 - [x] O administrador autenticado consegue consultar os lançamentos por data e baia.
+- [x] O administrador consegue criar usuários locais com o perfil Visualizador — somente consulta.
+- [x] O Visualizador consegue acessar o acompanhamento, filtrar por período e baia e consultar o resumo e o histórico.
+- [x] O Visualizador não consegue editar, excluir ou cadastrar usuários.
+- [x] O painel mostra um gráfico simples de consumo de ração por dia, respeitando os filtros selecionados.
 - [x] O painel mostra total de ração do período, quantidade de tratos, média por trato e totais das 12 baias.
 - [x] O histórico mostra data, horário, baia, pesos, ração colocada e observação.
 - [x] Somente o administrador consegue editar ou excluir um lançamento; o operador não pode alterar dados.

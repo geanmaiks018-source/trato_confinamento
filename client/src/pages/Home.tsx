@@ -34,7 +34,7 @@ export default function Home() {
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const [pendingCount, setPendingCount] = useState(() => typeof window === "undefined" ? 0 : getPendingFeedings().length);
   const createFeeding = trpc.feedings.create.useMutation();
-  const localLogin = trpc.auth.localLogin.useMutation({ onSuccess: async () => { await auth.refresh(); } });
+  const localLogin = trpc.auth.localLogin.useMutation({ onSuccess: async (user) => { await auth.refresh(); if (user.role === "viewer") window.location.href = "/admin"; } });
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
 
@@ -145,7 +145,7 @@ export default function Home() {
         </div>
         <nav className="topnav" aria-label="Navegação principal">
           <a className="nav-link active" href="#registrar">Registrar trato</a>
-          <Link className="nav-link" href="/admin">Painel administrativo <ArrowRight size={15} /></Link>
+          <Link className="nav-link" href="/admin">{auth.user?.role === "viewer" ? "Acompanhamento" : "Painel administrativo"} <ArrowRight size={15} /></Link>
           <button className="nav-link nav-logout" onClick={() => void auth.logout()}>Sair</button>
         </nav>
         <button className="mobile-menu" aria-label="Menu"><Menu size={21} /></button>

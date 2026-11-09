@@ -71,10 +71,10 @@ export async function getLocalUserByUsername(username: string) {
 export async function listLocalUsers() {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  return db.select({ id: users.id, username: users.username, name: users.name, createdAt: users.createdAt }).from(users).where(isNotNull(users.username)).orderBy(users.username);
+  return db.select({ id: users.id, username: users.username, name: users.name, role: users.role, createdAt: users.createdAt }).from(users).where(isNotNull(users.username)).orderBy(users.username);
 }
 
-export async function createLocalUser(username: string, passwordHash: string) {
+export async function createLocalUser(username: string, passwordHash: string, role: "user" | "viewer" = "user") {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const existing = await getLocalUserByUsername(username);
@@ -84,7 +84,7 @@ export async function createLocalUser(username: string, passwordHash: string) {
     username,
     passwordHash,
     name: username,
-    role: "user",
+    role,
   });
   return Number(result[0].insertId);
 }

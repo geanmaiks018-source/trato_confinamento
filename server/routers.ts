@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createFeeding, createLocalUser, deleteFeeding, deleteLocalUser, getFeedingSummary, getLocalUserByUsername, listFeedings, listLocalUsers, updateFeeding } from "./db";
-import { publicProcedure, router, adminProcedure } from "./_core/trpc";
+import { publicProcedure, router, adminProcedure, viewerProcedure } from "./_core/trpc";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { createLocalSession, hashPassword, LOCAL_COOKIE_NAME, verifyPassword } from "./_core/localAuth";
@@ -58,9 +58,9 @@ export const appRouter = router({
       return { id: user.id, username: user.username, name: user.name, role: user.role };
     }),
     localUsers: adminProcedure.query(async () => listLocalUsers()),
-    createLocalUser: adminProcedure.input(z.object({ username: z.string().trim().toLowerCase().min(3).max(64).regex(/^[\p{L}0-9._ -]+$/u, "Use letras, números, espaços, ponto, hífen ou sublinhado."), password: z.string().min(6).max(128) })).mutation(async ({ input }) => {
+    createLocalUser: adminProcedure.input(z.object({ username: z.string().trim().toLowerCase().min(3).max(64).regex(/^[\p{L}0-9._ -]+$/u, "Use letras, números, espaços, ponto, hífen ou sublinhado."), password: z.string().min(6).max(128), role: z.enum(["user", "viewer"]).default("user") })).mutation(async ({ input }) => {
       try {
-        const id = await createLocalUser(input.username, hashPassword(input.password));
+        const id = await createLocalUser(input.username, hashPassword(input.password), input.role);
         return { id };
       } catch (error) {
         if (error instanceof Error && error.message === "USERNAME_TAKEN") throw new TRPCError({ code: "CONFLICT", message: "Esse usuário já existe." });
@@ -87,7 +87,7 @@ export const appRouter = router({
       }
     }),
 
-    adminList: adminProcedure.input(filterInput.default({})).query(async ({ input }) => {
+    adminList: viewerProcedure.input(filterInput.default({})).query(async ({ input }) => {
       try {
         return await listFeedings(input);
       } catch (error) {
@@ -95,7 +95,7 @@ export const appRouter = router({
       }
     }),
 
-    adminSummary: adminProcedure.input(filterInput.default({})).query(async ({ input }) => {
+    adminSummary: viewerProcedure.input(filterInput.default({})).query(async ({ input }) => {
       try {
         return await getFeedingSummary(input);
       } catch (error) {
