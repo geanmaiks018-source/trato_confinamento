@@ -38,6 +38,12 @@ export default function Home() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
 
+  useEffect(() => {
+    if (!auth.loading && auth.user?.role === "viewer" && window.location.pathname === "/") {
+      window.location.replace("/admin");
+    }
+  }, [auth.loading, auth.user?.role]);
+
   const refreshQueue = useCallback(() => setPendingCount(getPendingFeedings().length), []);
   const syncPending = useCallback(async () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
