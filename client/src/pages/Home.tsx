@@ -139,7 +139,7 @@ export default function Home() {
     }
   }
 
-  if (auth.loading) return <div className="loading-screen"><Cloud className="spin" /> Carregando acesso...</div>;
+  if (auth.loading || (auth.user?.role === "viewer" && window.location.pathname === "/")) return <div className="loading-screen"><Cloud className="spin" /> {auth.user?.role === "viewer" ? "Abrindo acompanhamento..." : "Carregando acesso..."}</div>;
   if (!auth.user) return <div className="login-shell"><div className="login-card"><img className="login-logo" src="/agropecuaria-prando.jpeg" alt="Logo Agropecuária Prando" /><div className="company-name">AGROPECUARIA PRANDO</div><span className="section-kicker">ACESSO OPERACIONAL</span><h1>Entrar para registrar trato</h1><p>Use o usuário e a senha fornecidos pelo administrador. Não é necessário ter e-mail.</p><form className="local-login-form" onSubmit={handleLocalLogin}><label><span><UserRound size={14} /> Usuário</span><input autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} placeholder="ex.: operador01" required /></label><label><span><KeyRound size={14} /> Senha</span><input autoComplete="current-password" type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Sua senha" required /></label><button className="primary-action" type="submit" disabled={localLogin.isPending}>{localLogin.isPending ? "Entrando..." : "Entrar no sistema"}<LogIn size={17} /></button></form><div className="login-divider"><span>ou</span></div><Button variant="outline" onClick={startLogin}><LogIn size={17} /> Entrar com conta Manus</Button><small className="login-help">A conta Manus é usada pelo administrador.</small></div></div>;
 
   return (
