@@ -36,6 +36,20 @@
       "when": 1788787800000,
       "tag": "0004_viewer_role",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794907388000,
+      "tag": "0005_feed_price",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794907393000,
+      "tag": "0006_feeding_price_snapshot",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { createFeeding, createLocalUser, deleteFeeding, deleteLocalUser, getFeedingSummary, getLocalUserByUsername, listFeedings, listLocalUsers, updateFeeding } from "./db";
-import { publicProcedure, router, adminProcedure, viewerProcedure } from "./_core/trpc";
+import { createFeeding, createLocalUser, deleteFeeding, deleteLocalUser, getFeedPricePerKg, getFeedingSummary, getLocalUserByUsername, listFeedings, listLocalUsers, setFeedPricePerKg, updateFeeding } from "./db";
+import { publicProcedure, router, adminProcedure, protectedProcedure, viewerProcedure } from "./_core/trpc";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { createLocalSession, hashPassword, LOCAL_COOKIE_NAME, verifyPassword } from "./_core/localAuth";
@@ -13,6 +13,7 @@ const feedingFields = {
   baia: z.number().int().min(1).max(12),
   initialWeight: z.number().finite().nonnegative(),
   finalWeight: z.number().finite().nonnegative(),
+  feedPricePerKg: z.number().finite().nonnegative().optional(),
   observation: z.string().max(500).optional().nullable(),
 };
 
@@ -73,15 +74,27 @@ export const appRouter = router({
     }),
   }),
 
+  settings: router({
+    currentFeedPrice: protectedProcedure.query(async () => ({ feedPricePerKg: await getFeedPricePerKg() })),
+    setFeedPrice: adminProcedure.input(z.object({ feedPricePerKg: z.number().finite().nonnegative().max(100000) })).mutation(async ({ input }) => {
+      await setFeedPricePerKg(Number(input.feedPricePerKg.toFixed(4)));
+      return { feedPricePerKg: Number(input.feedPricePerKg.toFixed(4)) };
+    }),
+  }),
+
   feedings: router({
     create: publicProcedure.input(feedingInput).mutation(async ({ input }) => {
       try {
+        const feedPricePerKg = input.feedPricePerKg ?? await getFeedPricePerKg();
+        const feedAmount = Number((input.initialWeight - input.finalWeight).toFixed(2));
+        const feedCost = Number((feedAmount * feedPricePerKg).toFixed(2));
         const id = await createFeeding({
           ...input,
-          feedAmount: Number((input.initialWeight - input.finalWeight).toFixed(2)),
+          feedPricePerKg,
+          feedAmount,
           observation: input.observation || null,
         });
-        return { id, feedAmount: Number((input.initialWeight - input.finalWeight).toFixed(2)) };
+        return { id, feedAmount, feedPricePerKg, feedCost };
       } catch (error) {
         return asDbError(error);
       }
@@ -105,8 +118,9 @@ export const appRouter = router({
 
     adminUpdate: adminProcedure.input(z.object({ id: z.number().int().positive(), data: feedingInput })).mutation(async ({ input }) => {
       try {
+        const { feedPricePerKg: _ignoredPrice, ...data } = input.data;
         await updateFeeding(input.id, {
-          ...input.data,
+          ...data,
           feedAmount: Number((input.data.initialWeight - input.data.finalWeight).toFixed(2)),
           observation: input.data.observation || null,
         });

@@ -18,6 +18,15 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
+export const appSettings = mysqlTable("app_settings", {
+  id: int("id").primaryKey(),
+  feedPricePerKg: double("feedPricePerKg").notNull().default(0),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type AppSetting = typeof appSettings.$inferSelect;
+export type InsertAppSetting = typeof appSettings.$inferInsert;
+
 export const feedings = mysqlTable(
   "feedings",
   {
@@ -29,6 +38,7 @@ export const feedings = mysqlTable(
     initialWeight: double("initialWeight").notNull(),
     finalWeight: double("finalWeight").notNull(),
     feedAmount: double("feedAmount").notNull(),
+    feedPricePerKg: double("feedPricePerKg").notNull().default(0),
     observation: text("observation"),
     createdBy: int("createdBy"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),

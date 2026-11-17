@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
-import { ArrowRight, CheckCircle2, Cloud, Droplets, KeyRound, LogIn, Menu, ShieldCheck, Truck, UserRound, WifiOff } from "lucide-react";
+import { ArrowRight, CheckCircle2, Cloud, DollarSign, Droplets, KeyRound, LogIn, Menu, ShieldCheck, Truck, UserRound, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { startLogin } from "@/const";
@@ -23,8 +23,16 @@ function numberValue(value: string) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function cachedFeedPrice() {
+  if (typeof window === "undefined") return 0;
+  const value = Number(window.localStorage.getItem("tratocontrole.feed-price-per-kg") || 0);
+  return Number.isFinite(value) ? value : 0;
+}
+
 export default function Home() {
   const auth = useAuth();
+  const currentPrice = trpc.settings.currentFeedPrice.useQuery(undefined, { enabled: Boolean(auth.user), retry: false });
+  const [feedPricePerKg, setFeedPricePerKg] = useState(cachedFeedPrice);
   const [date, setDate] = useState(localDate);
   const [time, setTime] = useState(localTime);
   const [baia, setBaia] = useState("1");
@@ -37,6 +45,13 @@ export default function Home() {
   const localLogin = trpc.auth.localLogin.useMutation({ onSuccess: async (user) => { await auth.refresh(); if (user.role === "viewer") window.location.href = "/admin"; } });
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+
+  useEffect(() => {
+    if (currentPrice.data) {
+      setFeedPricePerKg(currentPrice.data.feedPricePerKg);
+      window.localStorage.setItem("tratocontrole.feed-price-per-kg", String(currentPrice.data.feedPricePerKg));
+    }
+  }, [currentPrice.data]);
 
   useEffect(() => {
     if (!auth.loading && auth.user?.role === "viewer" && window.location.pathname === "/") {
@@ -91,6 +106,10 @@ export default function Home() {
       toast.error("Confira os pesos: o peso inicial precisa ser maior que zero e o peso final não pode ser maior.");
       return;
     }
+    if (feedPricePerKg <= 0) {
+      toast.error("O administrador ainda não informou o valor do kg da ração.");
+      return;
+    }
     const payload: FeedingPayload = {
       clientId: makeClientId(),
       date,
@@ -98,6 +117,7 @@ export default function Home() {
       baia: Number(baia),
       initialWeight: initial,
       finalWeight: final,
+      feedPricePerKg,
       observation: observation.trim() || null,
     };
     const clearForm = () => {
@@ -115,7 +135,7 @@ export default function Home() {
     }
     try {
       const result = await createFeeding.mutateAsync(payload);
-      toast.success(`Trato da Baia ${baia} registrado`, { description: `${result.feedAmount.toFixed(2)} kg de ração colocada.` });
+      toast.success(`Trato da Baia ${baia} registrado`, { description: `${result.feedAmount.toFixed(2)} kg · ${result.feedCost.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}.` });
       clearForm();
     } catch (error) {
       if (!navigator.onLine || error instanceof TypeError) {
@@ -200,6 +220,7 @@ export default function Home() {
               <div className="result-number">{amount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small>kg</small></div>
               <p>{amount > 0 ? `Baia ${baia} · diferença entre os dois pesos` : "Preencha os pesos para visualizar o cálculo"}</p>
               <div className="calculation-line"><span>Peso inicial</span><b>{initial.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kg</b><span>−</span><span>Peso final</span><b>{final.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kg</b></div>
+              <div className="cost-line"><span><DollarSign size={13} /> Valor do trato</span><b>{(amount * feedPricePerKg).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</b><small>kg a {feedPricePerKg.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</small></div>
             </div>
             <div className="tip-card"><div className="tip-icon"><CheckCircle2 size={19} /></div><div><strong>Conferência rápida</strong><p>Confira a diferença antes de enviar. O lançamento ficará disponível no painel do administrador.</p></div></div>
             <div className="security-note"><ShieldCheck size={16} /><span>Alterações e exclusões ficam restritas ao administrador.</span></div>

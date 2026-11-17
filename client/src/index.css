@@ -101,6 +101,10 @@ textarea { resize: vertical; min-height: 70px; }
 .result-card p { color: #b7cbc4; font-size: 11px; margin-top: 10px; position: relative; z-index: 1; }
 .calculation-line { border-top: 1px solid rgba(220,238,230,.16); margin-top: 23px; padding-top: 13px; display: flex; gap: 7px; align-items: center; flex-wrap: wrap; color: #9bb8ae; font-size: 10px; position: relative; z-index: 1; }
 .calculation-line b { color: #e2f0e8; font-size: 11px; }
+.cost-line { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 13px; color: #a9cabc; font-size: 10px; position: relative; z-index: 1; }
+.cost-line span { display: inline-flex; align-items: center; gap: 3px; }
+.cost-line b { color: white; font-size: 14px; }
+.cost-line small { color: #91b5a7; font-size: 9px; }
 .tip-card { display: flex; gap: 12px; padding: 18px; border: 1px solid #dedfd4; background: #fbfaf4; border-radius: 12px; }
 .tip-icon { flex: 0 0 auto; height: 30px; width: 30px; display: grid; place-items: center; color: var(--grass); background: var(--grass-soft); border-radius: 9px; }
 .tip-card strong { font-size: 12px; color: var(--petrol-deep); }
@@ -129,6 +133,13 @@ textarea { resize: vertical; min-height: 70px; }
 .export-action:disabled { cursor: not-allowed; opacity: .55; }
 .admin-heading h1 { color: var(--petrol-deep); font-size: 39px; letter-spacing: -.065em; margin-top: 18px; }
 .admin-heading p { color: var(--muted); font-size: 13px; margin-top: 8px; }
+.price-management { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(310px, .9fr); gap: 20px; align-items: center; padding: 18px 20px; margin-bottom: 16px; border: 1px solid #dce9e1; border-radius: 12px; background: #eef7f0; }
+.price-management h2 { color: var(--petrol-deep); font-size: 18px; letter-spacing: -.04em; margin-top: 5px; }
+.price-management p { color: var(--muted); font-size: 11px; line-height: 1.45; margin-top: 5px; }
+.price-form { display: flex; align-items: end; gap: 8px; }
+.price-form label { flex: 1; color: var(--muted); font-size: 9px; letter-spacing: .09em; text-transform: uppercase; gap: 4px; }
+.price-form input { padding: 10px 11px; background: white; }
+.price-form .primary-action { flex-shrink: 0; }
 .user-management { display: grid; grid-template-columns: minmax(230px, 1fr) minmax(420px, 1.4fr); gap: 14px 24px; align-items: center; padding: 18px 20px; margin-bottom: 16px; border: 1px solid #dce9e1; border-radius: 12px; background: #f6fbf6; }
 .user-management h2 { color: var(--petrol-deep); font-size: 18px; letter-spacing: -.04em; margin-top: 5px; }
 .user-management p { color: var(--muted); font-size: 11px; line-height: 1.45; margin-top: 5px; }
@@ -148,7 +159,7 @@ textarea { resize: vertical; min-height: 70px; }
 .filter-field input, .filter-field select { border: 0; padding: 2px 0; background: transparent; font-size: 12px; color: var(--ink); font-weight: 700; }
 .filter-date-label { margin-left: auto; color: var(--muted); font-size: 11px; }
 .filter-date-label strong { color: var(--petrol); }
-.summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+.summary-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 24px; }
 .metric-card { min-height: 132px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: white; display: flex; flex-direction: column; }
 .metric-card.accent { color: white; background: var(--petrol); border-color: var(--petrol); }
 .metric-card.accent .metric-label, .metric-card.accent small { color: #a9cabc; }
@@ -250,6 +261,9 @@ tbody tr:last-child td { border-bottom: 0; }
   .admin-heading { align-items: start; flex-direction: column; }
   .admin-heading-actions { width: 100%; }
   .admin-heading-actions > * { flex: 1; }
+  .price-management { grid-template-columns: 1fr; }
+  .price-form { align-items: stretch; }
+  .price-form .primary-action { width: auto; }
   .user-management { grid-template-columns: 1fr; }
   .user-create-form { flex-wrap: wrap; }
   .user-create-form input { flex: 1 1 140px; }

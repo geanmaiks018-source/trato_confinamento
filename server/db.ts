@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { feedings, InsertFeeding, users } from "../drizzle/schema";
+import { appSettings, feedings, InsertFeeding, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -108,6 +108,19 @@ export async function ensureFirstUserAdmin(openId: string) {
   if (Number(admins[0]?.count ?? 0) === 0) {
     await db.update(users).set({ role: "admin" }).where(eq(users.openId, openId));
   }
+}
+
+export async function getFeedPricePerKg() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select({ feedPricePerKg: appSettings.feedPricePerKg }).from(appSettings).where(eq(appSettings.id, 1)).limit(1);
+  return Number(rows[0]?.feedPricePerKg ?? 0);
+}
+
+export async function setFeedPricePerKg(feedPricePerKg: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.insert(appSettings).values({ id: 1, feedPricePerKg }).onDuplicateKeyUpdate({ set: { feedPricePerKg } });
 }
 
 export async function createFeeding(input: InsertFeeding) {
