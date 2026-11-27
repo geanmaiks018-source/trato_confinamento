@@ -151,6 +151,13 @@ export async function findFeedPeriod(date: string) {
   return periods.find(period => period.startDate <= date && (!period.endDate || period.endDate >= date));
 }
 
+export async function refreshFeedingPricesFromPeriods() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.execute(sql`UPDATE feedings SET feedPricePerKg = 0, feedType = NULL`);
+  await db.execute(sql`UPDATE feedings AS f INNER JOIN feed_periods AS p ON f.date >= p.startDate AND (p.endDate IS NULL OR f.date <= p.endDate) SET f.feedPricePerKg = p.feedPricePerKg, f.feedType = p.type`);
+}
+
 export async function createFeeding(input: InsertFeeding) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");

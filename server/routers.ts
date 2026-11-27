@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { createFeeding, createLocalUser, deleteFeeding, deleteLocalUser, findFeedPeriod, getFeedPricePerKg, getFeedingSummary, getLocalUserByUsername, listFeedPeriods, listFeedings, listLocalUsers, replaceFeedPeriods, setFeedPricePerKg, updateFeeding } from "./db";
+import { createFeeding, createLocalUser, deleteFeeding, deleteLocalUser, findFeedPeriod, getFeedPricePerKg, getFeedingSummary, getLocalUserByUsername, listFeedPeriods, listFeedings, listLocalUsers, refreshFeedingPricesFromPeriods, replaceFeedPeriods, setFeedPricePerKg, updateFeeding } from "./db";
 import { publicProcedure, router, adminProcedure, protectedProcedure, viewerProcedure } from "./_core/trpc";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -88,6 +88,7 @@ export const appRouter = router({
       const ordered = [...input.periods].sort((a, b) => a.startDate.localeCompare(b.startDate));
       for (let index = 1; index < ordered.length; index += 1) if (ordered[index - 1].endDate === null || ordered[index - 1].endDate! >= ordered[index].startDate) throw new TRPCError({ code: "BAD_REQUEST", message: "Os períodos não podem se sobrepor." });
       await replaceFeedPeriods(input.periods.map(period => ({ ...period, feedPricePerKg: Number(period.feedPricePerKg.toFixed(4)) })));
+      await refreshFeedingPricesFromPeriods();
       return { success: true } as const;
     }),
   }),
@@ -96,8 +97,8 @@ export const appRouter = router({
     create: publicProcedure.input(feedingInput).mutation(async ({ input }) => {
       try {
         const configuredPeriod = await findFeedPeriod(input.date);
-        const feedType = configuredPeriod?.type ?? input.feedType ?? null;
-        const feedPricePerKg = configuredPeriod?.feedPricePerKg ?? input.feedPricePerKg ?? await getFeedPricePerKg();
+        const feedType = configuredPeriod?.type ?? null;
+        const feedPricePerKg = configuredPeriod?.feedPricePerKg ?? 0;
         const feedAmount = Number((input.initialWeight - input.finalWeight).toFixed(2));
         const feedCost = Number((feedAmount * feedPricePerKg).toFixed(2));
         const id = await createFeeding({
@@ -132,8 +133,11 @@ export const appRouter = router({
     adminUpdate: adminProcedure.input(z.object({ id: z.number().int().positive(), data: feedingInput })).mutation(async ({ input }) => {
       try {
         const { feedPricePerKg: _ignoredPrice, feedType: _ignoredType, ...data } = input.data;
+        const configuredPeriod = await findFeedPeriod(input.data.date);
         await updateFeeding(input.id, {
           ...data,
+          feedPricePerKg: configuredPeriod?.feedPricePerKg ?? 0,
+          feedType: configuredPeriod?.type ?? null,
           feedAmount: Number((input.data.initialWeight - input.data.finalWeight).toFixed(2)),
           observation: input.data.observation || null,
         });
