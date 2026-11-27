@@ -27,6 +27,18 @@ export const appSettings = mysqlTable("app_settings", {
 export type AppSetting = typeof appSettings.$inferSelect;
 export type InsertAppSetting = typeof appSettings.$inferInsert;
 
+export const feedPeriods = mysqlTable("feed_periods", {
+  id: int("id").autoincrement().primaryKey(),
+  type: mysqlEnum("type", ["adaptacao", "crescimento", "terminacao"]).notNull().unique(),
+  startDate: varchar("startDate", { length: 10 }).notNull(),
+  endDate: varchar("endDate", { length: 10 }).notNull(),
+  feedPricePerKg: double("feedPricePerKg").notNull().default(0),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type FeedPeriod = typeof feedPeriods.$inferSelect;
+export type InsertFeedPeriod = typeof feedPeriods.$inferInsert;
+
 export const feedings = mysqlTable(
   "feedings",
   {
@@ -39,6 +51,7 @@ export const feedings = mysqlTable(
     finalWeight: double("finalWeight").notNull(),
     feedAmount: double("feedAmount").notNull(),
     feedPricePerKg: double("feedPricePerKg").notNull().default(0),
+    feedType: mysqlEnum("feedType", ["adaptacao", "crescimento", "terminacao"]),
     observation: text("observation"),
     createdBy: int("createdBy"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),

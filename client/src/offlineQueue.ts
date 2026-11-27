@@ -6,6 +6,7 @@ export type FeedingPayload = {
   initialWeight: number;
   finalWeight: number;
   feedPricePerKg: number;
+  feedType: "adaptacao" | "crescimento" | "terminacao" | null;
   observation: string | null;
 };
 

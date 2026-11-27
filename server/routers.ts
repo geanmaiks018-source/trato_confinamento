@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { createFeeding, createLocalUser, deleteFeeding, deleteLocalUser, getFeedPricePerKg, getFeedingSummary, getLocalUserByUsername, listFeedings, listLocalUsers, setFeedPricePerKg, updateFeeding } from "./db";
+import { createFeeding, createLocalUser, deleteFeeding, deleteLocalUser, findFeedPeriod, getFeedPricePerKg, getFeedingSummary, getLocalUserByUsername, listFeedPeriods, listFeedings, listLocalUsers, replaceFeedPeriods, setFeedPricePerKg, updateFeeding } from "./db";
 import { publicProcedure, router, adminProcedure, protectedProcedure, viewerProcedure } from "./_core/trpc";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -14,6 +14,7 @@ const feedingFields = {
   initialWeight: z.number().finite().nonnegative(),
   finalWeight: z.number().finite().nonnegative(),
   feedPricePerKg: z.number().finite().nonnegative().optional(),
+  feedType: z.enum(["adaptacao", "crescimento", "terminacao"]).optional().nullable(),
   observation: z.string().max(500).optional().nullable(),
 };
 
@@ -76,25 +77,37 @@ export const appRouter = router({
 
   settings: router({
     currentFeedPrice: protectedProcedure.query(async () => ({ feedPricePerKg: await getFeedPricePerKg() })),
+    feedPeriods: protectedProcedure.query(async () => listFeedPeriods()),
     setFeedPrice: adminProcedure.input(z.object({ feedPricePerKg: z.number().finite().nonnegative().max(100000) })).mutation(async ({ input }) => {
       await setFeedPricePerKg(Number(input.feedPricePerKg.toFixed(4)));
       return { feedPricePerKg: Number(input.feedPricePerKg.toFixed(4)) };
+    }),
+    setFeedPeriods: adminProcedure.input(z.object({ periods: z.array(z.object({ type: z.enum(["adaptacao", "crescimento", "terminacao"]), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), feedPricePerKg: z.number().finite().positive().max(100000) })).length(3) })).mutation(async ({ input }) => {
+      const types = new Set(input.periods.map(period => period.type));
+      if (types.size !== 3 || input.periods.some(period => period.startDate > period.endDate)) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe as três fases com períodos válidos." });
+      const ordered = [...input.periods].sort((a, b) => a.startDate.localeCompare(b.startDate));
+      for (let index = 1; index < ordered.length; index += 1) if (ordered[index - 1].endDate >= ordered[index].startDate) throw new TRPCError({ code: "BAD_REQUEST", message: "Os períodos não podem se sobrepor." });
+      await replaceFeedPeriods(input.periods.map(period => ({ ...period, feedPricePerKg: Number(period.feedPricePerKg.toFixed(4)) })));
+      return { success: true } as const;
     }),
   }),
 
   feedings: router({
     create: publicProcedure.input(feedingInput).mutation(async ({ input }) => {
       try {
-        const feedPricePerKg = input.feedPricePerKg ?? await getFeedPricePerKg();
+        const configuredPeriod = await findFeedPeriod(input.date);
+        const feedType = configuredPeriod?.type ?? input.feedType ?? null;
+        const feedPricePerKg = configuredPeriod?.feedPricePerKg ?? input.feedPricePerKg ?? await getFeedPricePerKg();
         const feedAmount = Number((input.initialWeight - input.finalWeight).toFixed(2));
         const feedCost = Number((feedAmount * feedPricePerKg).toFixed(2));
         const id = await createFeeding({
           ...input,
+          feedType,
           feedPricePerKg,
           feedAmount,
           observation: input.observation || null,
         });
-        return { id, feedAmount, feedPricePerKg, feedCost };
+        return { id, feedAmount, feedPricePerKg, feedType, feedCost };
       } catch (error) {
         return asDbError(error);
       }
@@ -118,7 +131,7 @@ export const appRouter = router({
 
     adminUpdate: adminProcedure.input(z.object({ id: z.number().int().positive(), data: feedingInput })).mutation(async ({ input }) => {
       try {
-        const { feedPricePerKg: _ignoredPrice, ...data } = input.data;
+        const { feedPricePerKg: _ignoredPrice, feedType: _ignoredType, ...data } = input.data;
         await updateFeeding(input.id, {
           ...data,
           feedAmount: Number((input.data.initialWeight - input.data.finalWeight).toFixed(2)),

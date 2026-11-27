@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { appSettings, feedings, InsertFeeding, users } from "../drizzle/schema";
+import { appSettings, feedPeriods, feedings, InsertFeeding, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -121,6 +121,34 @@ export async function setFeedPricePerKg(feedPricePerKg: number) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   await db.insert(appSettings).values({ id: 1, feedPricePerKg }).onDuplicateKeyUpdate({ set: { feedPricePerKg } });
+}
+
+export type FeedPeriodInput = {
+  type: "adaptacao" | "crescimento" | "terminacao";
+  startDate: string;
+  endDate: string;
+  feedPricePerKg: number;
+};
+
+export async function listFeedPeriods() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.select().from(feedPeriods).orderBy(feedPeriods.startDate);
+}
+
+export async function replaceFeedPeriods(periods: FeedPeriodInput[]) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  for (const period of periods) {
+    await db.insert(feedPeriods).values(period).onDuplicateKeyUpdate({
+      set: { startDate: period.startDate, endDate: period.endDate, feedPricePerKg: period.feedPricePerKg },
+    });
+  }
+}
+
+export async function findFeedPeriod(date: string) {
+  const periods = await listFeedPeriods();
+  return periods.find(period => period.startDate <= date && period.endDate >= date);
 }
 
 export async function createFeeding(input: InsertFeeding) {

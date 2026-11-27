@@ -29,10 +29,24 @@ function cachedFeedPrice() {
   return Number.isFinite(value) ? value : 0;
 }
 
+function cachedFeedPeriods() {
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem("tratocontrole.feed-periods") || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+const phaseLabels = { adaptacao: "Adaptação", crescimento: "Crescimento", terminacao: "Terminação" } as const;
+
 export default function Home() {
   const auth = useAuth();
   const currentPrice = trpc.settings.currentFeedPrice.useQuery(undefined, { enabled: Boolean(auth.user), retry: false });
+  const periodsQuery = trpc.settings.feedPeriods.useQuery(undefined, { enabled: Boolean(auth.user), retry: false });
   const [feedPricePerKg, setFeedPricePerKg] = useState(cachedFeedPrice);
+  const [feedPeriods, setFeedPeriods] = useState(cachedFeedPeriods);
   const [date, setDate] = useState(localDate);
   const [time, setTime] = useState(localTime);
   const [baia, setBaia] = useState("1");
@@ -52,6 +66,13 @@ export default function Home() {
       window.localStorage.setItem("tratocontrole.feed-price-per-kg", String(currentPrice.data.feedPricePerKg));
     }
   }, [currentPrice.data]);
+
+  useEffect(() => {
+    if (periodsQuery.data) {
+      setFeedPeriods(periodsQuery.data);
+      window.localStorage.setItem("tratocontrole.feed-periods", JSON.stringify(periodsQuery.data));
+    }
+  }, [periodsQuery.data]);
 
   useEffect(() => {
     if (!auth.loading && auth.user?.role === "viewer" && window.location.pathname === "/") {
@@ -95,6 +116,8 @@ export default function Home() {
   const final = numberValue(finalWeight);
   const amount = initial > 0 && final >= 0 && initial >= final ? initial - final : 0;
   const invalidOrder = initialWeight !== "" && finalWeight !== "" && final > initial;
+  const currentPeriod = feedPeriods.find(period => period.startDate <= date && period.endDate >= date);
+  const effectivePrice = currentPeriod?.feedPricePerKg ?? feedPricePerKg;
 
   const canSubmit = useMemo(() => {
     return Boolean(date && time && baia && initialWeight && finalWeight && initial > 0 && final >= 0 && initial >= final && !invalidOrder);
@@ -106,7 +129,11 @@ export default function Home() {
       toast.error("Confira os pesos: o peso inicial precisa ser maior que zero e o peso final não pode ser maior.");
       return;
     }
-    if (feedPricePerKg <= 0) {
+    if (!currentPeriod && feedPeriods.length > 0) {
+      toast.error("A data informada não está dentro de um período de trato configurado.");
+      return;
+    }
+    if (effectivePrice <= 0) {
       toast.error("O administrador ainda não informou o valor do kg da ração.");
       return;
     }
@@ -117,7 +144,8 @@ export default function Home() {
       baia: Number(baia),
       initialWeight: initial,
       finalWeight: final,
-      feedPricePerKg,
+      feedPricePerKg: effectivePrice,
+      feedType: currentPeriod?.type ?? null,
       observation: observation.trim() || null,
     };
     const clearForm = () => {
@@ -220,7 +248,7 @@ export default function Home() {
               <div className="result-number">{amount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small>kg</small></div>
               <p>{amount > 0 ? `Baia ${baia} · diferença entre os dois pesos` : "Preencha os pesos para visualizar o cálculo"}</p>
               <div className="calculation-line"><span>Peso inicial</span><b>{initial.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kg</b><span>−</span><span>Peso final</span><b>{final.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kg</b></div>
-              <div className="cost-line"><span><DollarSign size={13} /> Valor do trato</span><b>{(amount * feedPricePerKg).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</b><small>kg a {feedPricePerKg.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</small></div>
+              <div className="cost-line"><span><DollarSign size={13} /> {currentPeriod ? phaseLabels[currentPeriod.type as keyof typeof phaseLabels] : "Valor do trato"}</span><b>{(amount * effectivePrice).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</b><small>kg a {effectivePrice.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</small></div>
             </div>
             <div className="tip-card"><div className="tip-icon"><CheckCircle2 size={19} /></div><div><strong>Conferência rápida</strong><p>Confira a diferença antes de enviar. O lançamento ficará disponível no painel do administrador.</p></div></div>
             <div className="security-note"><ShieldCheck size={16} /><span>Alterações e exclusões ficam restritas ao administrador.</span></div>
