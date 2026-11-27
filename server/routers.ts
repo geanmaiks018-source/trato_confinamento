@@ -82,11 +82,11 @@ export const appRouter = router({
       await setFeedPricePerKg(Number(input.feedPricePerKg.toFixed(4)));
       return { feedPricePerKg: Number(input.feedPricePerKg.toFixed(4)) };
     }),
-    setFeedPeriods: adminProcedure.input(z.object({ periods: z.array(z.object({ type: z.enum(["adaptacao", "crescimento", "terminacao"]), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), feedPricePerKg: z.number().finite().positive().max(100000) })).length(3) })).mutation(async ({ input }) => {
+    setFeedPeriods: adminProcedure.input(z.object({ periods: z.array(z.object({ type: z.enum(["adaptacao", "crescimento", "terminacao"]), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), feedPricePerKg: z.number().finite().positive().max(100000) })).length(3) })).mutation(async ({ input }) => {
       const types = new Set(input.periods.map(period => period.type));
-      if (types.size !== 3 || input.periods.some(period => period.startDate > period.endDate)) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe as três fases com períodos válidos." });
+      if (types.size !== 3 || input.periods.some(period => period.endDate !== null && period.startDate > period.endDate)) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe as três fases com períodos válidos." });
       const ordered = [...input.periods].sort((a, b) => a.startDate.localeCompare(b.startDate));
-      for (let index = 1; index < ordered.length; index += 1) if (ordered[index - 1].endDate >= ordered[index].startDate) throw new TRPCError({ code: "BAD_REQUEST", message: "Os períodos não podem se sobrepor." });
+      for (let index = 1; index < ordered.length; index += 1) if (ordered[index - 1].endDate === null || ordered[index - 1].endDate! >= ordered[index].startDate) throw new TRPCError({ code: "BAD_REQUEST", message: "Os períodos não podem se sobrepor." });
       await replaceFeedPeriods(input.periods.map(period => ({ ...period, feedPricePerKg: Number(period.feedPricePerKg.toFixed(4)) })));
       return { success: true } as const;
     }),

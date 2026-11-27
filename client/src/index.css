@@ -142,6 +142,9 @@ textarea { resize: vertical; min-height: 70px; }
 .phase-row > strong { color: var(--petrol); font-size: 12px; padding-bottom: 10px; }
 .phase-row label { color: var(--muted); font-size: 9px; letter-spacing: .06em; text-transform: uppercase; gap: 4px; }
 .phase-row input { padding: 9px 10px; font-size: 12px; }
+.indefinite-label { padding: 10px; border: 1px dashed #bdd4c6; border-radius: 7px; color: var(--grass); background: #f3faf4; font-size: 10px; text-transform: none; letter-spacing: 0; }
+.indefinite-toggle { display: flex; align-items: center; gap: 5px; margin-top: 5px; color: var(--grass); font-size: 9px; text-transform: none; letter-spacing: 0; }
+.indefinite-toggle input { width: auto; padding: 0; }
 .phase-form > .primary-action { width: auto; justify-self: end; }
 .price-management h2 { color: var(--petrol-deep); font-size: 18px; letter-spacing: -.04em; margin-top: 5px; }
 .price-management p { color: var(--muted); font-size: 11px; line-height: 1.45; margin-top: 5px; }

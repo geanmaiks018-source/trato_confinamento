@@ -126,7 +126,7 @@ export async function setFeedPricePerKg(feedPricePerKg: number) {
 export type FeedPeriodInput = {
   type: "adaptacao" | "crescimento" | "terminacao";
   startDate: string;
-  endDate: string;
+  endDate: string | null;
   feedPricePerKg: number;
 };
 
@@ -148,7 +148,7 @@ export async function replaceFeedPeriods(periods: FeedPeriodInput[]) {
 
 export async function findFeedPeriod(date: string) {
   const periods = await listFeedPeriods();
-  return periods.find(period => period.startDate <= date && period.endDate >= date);
+  return periods.find(period => period.startDate <= date && (!period.endDate || period.endDate >= date));
 }
 
 export async function createFeeding(input: InsertFeeding) {

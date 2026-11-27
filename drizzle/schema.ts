@@ -31,7 +31,7 @@ export const feedPeriods = mysqlTable("feed_periods", {
   id: int("id").autoincrement().primaryKey(),
   type: mysqlEnum("type", ["adaptacao", "crescimento", "terminacao"]).notNull().unique(),
   startDate: varchar("startDate", { length: 10 }).notNull(),
-  endDate: varchar("endDate", { length: 10 }).notNull(),
+  endDate: varchar("endDate", { length: 10 }),
   feedPricePerKg: double("feedPricePerKg").notNull().default(0),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

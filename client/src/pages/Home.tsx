@@ -23,12 +23,6 @@ function numberValue(value: string) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function cachedFeedPrice() {
-  if (typeof window === "undefined") return 0;
-  const value = Number(window.localStorage.getItem("tratocontrole.feed-price-per-kg") || 0);
-  return Number.isFinite(value) ? value : 0;
-}
-
 function cachedFeedPeriods() {
   if (typeof window === "undefined") return [];
   try {
@@ -43,9 +37,7 @@ const phaseLabels = { adaptacao: "Adaptação", crescimento: "Crescimento", term
 
 export default function Home() {
   const auth = useAuth();
-  const currentPrice = trpc.settings.currentFeedPrice.useQuery(undefined, { enabled: Boolean(auth.user), retry: false });
   const periodsQuery = trpc.settings.feedPeriods.useQuery(undefined, { enabled: Boolean(auth.user), retry: false });
-  const [feedPricePerKg, setFeedPricePerKg] = useState(cachedFeedPrice);
   const [feedPeriods, setFeedPeriods] = useState(cachedFeedPeriods);
   const [date, setDate] = useState(localDate);
   const [time, setTime] = useState(localTime);
@@ -59,13 +51,6 @@ export default function Home() {
   const localLogin = trpc.auth.localLogin.useMutation({ onSuccess: async (user) => { await auth.refresh(); if (user.role === "viewer") window.location.href = "/admin"; } });
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-
-  useEffect(() => {
-    if (currentPrice.data) {
-      setFeedPricePerKg(currentPrice.data.feedPricePerKg);
-      window.localStorage.setItem("tratocontrole.feed-price-per-kg", String(currentPrice.data.feedPricePerKg));
-    }
-  }, [currentPrice.data]);
 
   useEffect(() => {
     if (periodsQuery.data) {
@@ -116,8 +101,8 @@ export default function Home() {
   const final = numberValue(finalWeight);
   const amount = initial > 0 && final >= 0 && initial >= final ? initial - final : 0;
   const invalidOrder = initialWeight !== "" && finalWeight !== "" && final > initial;
-  const currentPeriod = feedPeriods.find(period => period.startDate <= date && period.endDate >= date);
-  const effectivePrice = currentPeriod?.feedPricePerKg ?? feedPricePerKg;
+  const currentPeriod = feedPeriods.find(period => period.startDate <= date && (!period.endDate || period.endDate >= date));
+  const effectivePrice = currentPeriod?.feedPricePerKg ?? 0;
 
   const canSubmit = useMemo(() => {
     return Boolean(date && time && baia && initialWeight && finalWeight && initial > 0 && final >= 0 && initial >= final && !invalidOrder);
@@ -129,7 +114,7 @@ export default function Home() {
       toast.error("Confira os pesos: o peso inicial precisa ser maior que zero e o peso final não pode ser maior.");
       return;
     }
-    if (!currentPeriod && feedPeriods.length > 0) {
+    if (!currentPeriod) {
       toast.error("A data informada não está dentro de um período de trato configurado.");
       return;
     }

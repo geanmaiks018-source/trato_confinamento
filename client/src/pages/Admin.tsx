@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, CalendarDays, DollarSign, Edit3, FileSpreadsheet, FileText, LogIn, LogOut, RefreshCw, Search, ShieldCheck, Trash2, UserPlus, UserRound, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, Edit3, FileSpreadsheet, FileText, LogIn, LogOut, RefreshCw, Search, ShieldCheck, Trash2, UserPlus, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { startLogin } from "@/const";
@@ -31,7 +31,7 @@ function brl(value: number) {
 
 type EditForm = { date: string; time: string; baia: string; initialWeight: string; finalWeight: string; observation: string };
 type FeedPhase = "adaptacao" | "crescimento" | "terminacao";
-type PhaseForm = { type: FeedPhase; startDate: string; endDate: string; feedPricePerKg: string };
+type PhaseForm = { type: FeedPhase; startDate: string; endDate: string; indefinite: boolean; feedPricePerKg: string };
 const phaseLabels: Record<FeedPhase, string> = { adaptacao: "Adaptação", crescimento: "Crescimento", terminacao: "Terminação" };
 
 export default function Admin() {
@@ -43,11 +43,10 @@ export default function Admin() {
   const [newUsername, setNewUsername] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newRole, setNewRole] = useState<"user" | "viewer">("user");
-  const [feedPriceInput, setFeedPriceInput] = useState("");
   const [phaseForms, setPhaseForms] = useState<PhaseForm[]>([
-    { type: "adaptacao", startDate: "", endDate: "", feedPricePerKg: "" },
-    { type: "crescimento", startDate: "", endDate: "", feedPricePerKg: "" },
-    { type: "terminacao", startDate: "", endDate: "", feedPricePerKg: "" },
+    { type: "adaptacao", startDate: "", endDate: "", indefinite: false, feedPricePerKg: "" },
+    { type: "crescimento", startDate: "", endDate: "", indefinite: false, feedPricePerKg: "" },
+    { type: "terminacao", startDate: "", endDate: "", indefinite: false, feedPricePerKg: "" },
   ]);
   const utils = trpc.useUtils();
   const isAdmin = auth.user?.role === "admin";
@@ -56,10 +55,8 @@ export default function Admin() {
   const filters = { fromDate, toDate, baia: selectedBaia ? Number(selectedBaia) : undefined };
   const list = trpc.feedings.adminList.useQuery(filters, { enabled: canView, retry: false });
   const summary = trpc.feedings.adminSummary.useQuery(filters, { enabled: canView, retry: false });
-  const currentPrice = trpc.settings.currentFeedPrice.useQuery(undefined, { enabled: canView, retry: false });
   const feedPeriods = trpc.settings.feedPeriods.useQuery(undefined, { enabled: canView, retry: false });
   const saveFeedPeriods = trpc.settings.setFeedPeriods.useMutation({ onSuccess: async () => { await feedPeriods.refetch(); toast.success("Períodos e valores das fases salvos. Novos lançamentos usarão a fase da data."); }, onError: error => toast.error(error.message || "Não foi possível salvar os períodos.") });
-  const setFeedPrice = trpc.settings.setFeedPrice.useMutation({ onSuccess: async data => { setFeedPriceInput(String(data.feedPricePerKg)); await currentPrice.refetch(); toast.success(`Novo valor vigente: ${brl(data.feedPricePerKg)}/kg. Lançamentos anteriores não serão alterados.`); }, onError: error => toast.error(error.message || "Não foi possível salvar o valor do kg.") });
   const update = trpc.feedings.adminUpdate.useMutation({ onSuccess: async () => { toast.success("Lançamento atualizado."); setEditing(null); await Promise.all([utils.feedings.adminList.invalidate(), utils.feedings.adminSummary.invalidate()]); } });
   const remove = trpc.feedings.adminDelete.useMutation({ onSuccess: async () => { toast.success("Lançamento excluído."); await Promise.all([utils.feedings.adminList.invalidate(), utils.feedings.adminSummary.invalidate()]); }, onError: error => { toast.error(error.message || "Não foi possível excluir o lançamento."); } });
   const localUsers = trpc.auth.localUsers.useQuery(undefined, { enabled: isAdmin, retry: false });
@@ -75,11 +72,7 @@ export default function Admin() {
   const totalCost = useMemo(() => (list.data ?? []).reduce((total, item) => total + Number(item.feedAmount) * Number(item.feedPricePerKg ?? 0), 0), [list.data]);
 
   useEffect(() => {
-    if (currentPrice.data) setFeedPriceInput(String(currentPrice.data.feedPricePerKg));
-  }, [currentPrice.data]);
-
-  useEffect(() => {
-    if (feedPeriods.data?.length === 3) setPhaseForms(feedPeriods.data.map(period => ({ type: period.type, startDate: period.startDate, endDate: period.endDate, feedPricePerKg: String(period.feedPricePerKg) })));
+    if (feedPeriods.data?.length === 3) setPhaseForms(feedPeriods.data.map(period => ({ type: period.type, startDate: period.startDate, endDate: period.endDate ?? "", indefinite: !period.endDate, feedPricePerKg: String(period.feedPricePerKg) })));
   }, [feedPeriods.data]);
 
   function openEdit(item: NonNullable<typeof list.data>[number]) {
@@ -105,20 +98,10 @@ export default function Admin() {
     }
   }
 
-  async function saveFeedPrice(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const value = Number(feedPriceInput.replace(",", "."));
-    if (!Number.isFinite(value) || value <= 0) {
-      toast.error("Informe um valor do kg maior que zero.");
-      return;
-    }
-    await setFeedPrice.mutateAsync({ feedPricePerKg: value });
-  }
-
   async function savePhases(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const periods = phaseForms.map(period => ({ ...period, feedPricePerKg: Number(period.feedPricePerKg.replace(",", ".")) }));
-    if (periods.some(period => !period.startDate || !period.endDate || !Number.isFinite(period.feedPricePerKg) || period.feedPricePerKg <= 0)) {
+    const periods = phaseForms.map(({ indefinite, ...period }) => ({ ...period, endDate: indefinite ? null : period.endDate, feedPricePerKg: Number(period.feedPricePerKg.replace(",", ".")) }));
+    if (periods.some(period => !period.startDate || (!period.endDate && !phaseForms.find(item => item.type === period.type)?.indefinite) || !Number.isFinite(period.feedPricePerKg) || period.feedPricePerKg <= 0)) {
       toast.error("Preencha as três fases com datas e valores válidos.");
       return;
     }
@@ -174,8 +157,7 @@ export default function Admin() {
     <header className="topbar admin-topbar"><div className="brand-lockup"><img className="company-logo" src="/agropecuaria-prando.jpeg" alt="Logo Agropecuária Prando" /><div className="company-name">AGROPECUARIA PRANDO</div></div><div className="admin-user"><span>{auth.user.name || auth.user.email || (isViewer ? "Visualizador" : "Administrador")}</span><button onClick={() => auth.logout()} aria-label="Sair"><LogOut size={16} /></button></div></header>
     <main className="admin-content">
       <div className="admin-heading"><div><Link href="/" className="back-link"><ArrowLeft size={15} /> Registro operacional</Link><h1>{isViewer ? "Acompanhamento do trato" : "Fechamento do dia"}</h1><p>{isViewer ? "Visualização dos tratos realizados no sítio." : "Acompanhe o consumo de ração por baia e por trato."}</p></div><div className="admin-heading-actions">{isAdmin && <button className="export-action" onClick={exportToExcel} disabled={list.isLoading || !list.data?.length}><FileSpreadsheet size={16} /> Exportar Excel</button>}<button className="secondary-action" onClick={() => { list.refetch(); summary.refetch(); }}><RefreshCw size={16} className={list.isFetching ? "spin" : ""} /> Atualizar</button></div></div>
-      {isAdmin && <section className="phase-management"><div><span className="section-kicker">FASES DO TRATO</span><h2>Período e valor por fase</h2><p>O sistema identifica automaticamente a fase pela data. Alterações valem somente para lançamentos futuros; os anteriores preservam a fase e o preço usados.</p></div><form className="phase-form" onSubmit={savePhases}>{phaseForms.map((period, index) => <div className="phase-row" key={period.type}><strong>{phaseLabels[period.type]}</strong><label>Início<input type="date" value={period.startDate} onChange={event => setPhaseForms(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, startDate: event.target.value } : item))} required /></label><label>Fim<input type="date" value={period.endDate} onChange={event => setPhaseForms(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, endDate: event.target.value } : item))} required /></label><label>R$/kg<input inputMode="decimal" type="number" min="0.01" step="0.0001" value={period.feedPricePerKg} onChange={event => setPhaseForms(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, feedPricePerKg: event.target.value } : item))} required /></label></div>)}<button className="primary-action compact" type="submit" disabled={saveFeedPeriods.isPending}>{saveFeedPeriods.isPending ? "Salvando fases..." : "Salvar fases e valores"}</button></form></section>}
-      {isAdmin && <section className="price-management"><div><span className="section-kicker">CUSTO DA RAÇÃO</span><h2>Valor vigente por kg</h2><p>O novo valor será usado somente nos próximos lançamentos. Os anteriores mantêm o preço registrado na data do trato.</p></div><form className="price-form" onSubmit={saveFeedPrice}><label>Preço do kg<input aria-label="Preço vigente por quilograma" inputMode="decimal" type="number" min="0.01" step="0.0001" value={feedPriceInput} onChange={event => setFeedPriceInput(event.target.value)} placeholder="0,00" required /></label><button className="primary-action compact" type="submit" disabled={setFeedPrice.isPending}><DollarSign size={15} /> {setFeedPrice.isPending ? "Salvando..." : "Salvar valor"}</button></form></section>}
+      {isAdmin && <section className="phase-management"><div><span className="section-kicker">FASES DO TRATO</span><h2>Período e valor por fase</h2><p>O sistema identifica automaticamente a fase pela data. Alterações valem somente para lançamentos futuros; os anteriores preservam a fase e o preço usados.</p></div><form className="phase-form" onSubmit={savePhases}>{phaseForms.map((period, index) => <div className="phase-row" key={period.type}><strong>{phaseLabels[period.type]}</strong><label>Início<input type="date" value={period.startDate} onChange={event => setPhaseForms(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, startDate: event.target.value } : item))} required /></label><label>Fim{period.indefinite ? <span className="indefinite-label">Em uso / sem data final</span> : <input type="date" value={period.endDate} onChange={event => setPhaseForms(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, endDate: event.target.value } : item))} required />}<span className="indefinite-toggle"><input type="checkbox" checked={period.indefinite} onChange={event => setPhaseForms(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, indefinite: event.target.checked, endDate: event.target.checked ? "" : item.endDate } : item))} /> Ainda em uso</span></label><label>R$/kg<input inputMode="decimal" type="number" min="0.01" step="0.0001" value={period.feedPricePerKg} onChange={event => setPhaseForms(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, feedPricePerKg: event.target.value } : item))} required /></label></div>)}<button className="primary-action compact" type="submit" disabled={saveFeedPeriods.isPending}>{saveFeedPeriods.isPending ? "Salvando fases..." : "Salvar fases e valores"}</button></form></section>}
       {isAdmin && <section className="user-management"><div><span className="section-kicker">ACESSOS OPERACIONAIS</span><h2>Usuários sem e-mail</h2><p>Crie operadores para registrar tratos ou visualizadores para acompanhar os dados sem editar.</p></div><form className="user-create-form" onSubmit={handleCreateLocalUser}><input aria-label="Novo usuário" value={newUsername} onChange={event => setNewUsername(event.target.value)} placeholder="Usuário" minLength={3} required /><input aria-label="Senha do novo usuário" type="password" value={newPassword} onChange={event => setNewPassword(event.target.value)} placeholder="Senha (mín. 6 caracteres)" minLength={6} required /><select aria-label="Perfil do novo usuário" value={newRole} onChange={event => setNewRole(event.target.value as "user" | "viewer")}><option value="user">Operador — registra</option><option value="viewer">Visualizador — somente consulta</option></select><button className="primary-action compact" type="submit" disabled={createLocalUser.isPending}><UserPlus size={15} /> {createLocalUser.isPending ? "Criando..." : "Criar usuário"}</button></form>{localUsers.data?.length ? <div className="user-list">{localUsers.data.map(user => <div className="user-row" key={user.id}><span><UserRound size={15} /> {user.username} <small>{user.role === "viewer" ? "Visualizador" : "Operador"}</small></span><button className="icon-danger" onClick={() => handleDeleteLocalUser(user.id, user.username)} aria-label={`Remover ${user.username}`}><Trash2 size={15} /></button></div>)}</div> : <small className="muted-label">Nenhum usuário local cadastrado.</small>}</section>}
       <section className="filter-bar"><div className="filter-field"><CalendarDays size={16} /><label>Data inicial<input type="date" value={fromDate} max={toDate || undefined} onChange={event => setFromDate(event.target.value)} /></label></div><div className="filter-field"><CalendarDays size={16} /><label>Data final<input type="date" value={toDate} min={fromDate || undefined} onChange={event => setToDate(event.target.value)} /></label></div><div className="filter-field"><Search size={16} /><label>Baia<select value={selectedBaia} onChange={event => setSelectedBaia(event.target.value)}><option value="">Todas as baias</option>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>Baia {index + 1}</option>)}</select></label></div><div className="filter-date-label">Período <strong>{formatDate(fromDate)} a {formatDate(toDate)}</strong></div></section>
       <section className="summary-grid"><div className="metric-card accent"><span className="metric-label">TOTAL DE RAÇÃO</span><strong>{kg(summary.data?.total ?? 0)}</strong><small>no período selecionado</small></div><div className="metric-card"><span className="metric-label">CUSTO DA RAÇÃO</span><strong>{brl(totalCost)}</strong><small>preços históricos preservados</small></div><div className="metric-card"><span className="metric-label">TRATOS REALIZADOS</span><strong>{summary.data?.count ?? 0}</strong><small>lançamentos no período</small></div><div className="metric-card"><span className="metric-label">MÉDIA POR TRATO</span><strong>{kg(summary.data?.average ?? 0)}</strong><small>média calculada</small></div><div className="metric-card status"><span className="metric-label">STATUS</span><strong><span className="status-dot" /> Operação registrada</strong><small>dados salvos no sistema</small></div></section>
