@@ -71,6 +71,20 @@
       "when": 1795799977000,
       "tag": "0009_open_feed_period",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797437617000,
+      "tag": "0010_baia_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797437618000,
+      "tag": "0011_feeding_head_count",
+      "breakpoints": true
     }
   ]
 }

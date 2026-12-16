@@ -1,7 +1,8 @@
 import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { appSettings, feedPeriods, feedings, InsertFeeding, users } from "../drizzle/schema";
+import { appSettings, baiaSettings, feedPeriods, feedings, InsertFeeding, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { calculateFeedingMetrics } from "./feedingMetrics";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -123,6 +124,35 @@ export async function setFeedPricePerKg(feedPricePerKg: number) {
   await db.insert(appSettings).values({ id: 1, feedPricePerKg }).onDuplicateKeyUpdate({ set: { feedPricePerKg } });
 }
 
+export async function listBaiaHeadCounts() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(baiaSettings).orderBy(baiaSettings.baia);
+  const configured = new Map(rows.map(row => [Number(row.baia), Number(row.headCount)]));
+  return Array.from({ length: 12 }, (_, index) => ({ baia: index + 1, headCount: configured.get(index + 1) ?? 0 }));
+}
+
+export async function getBaiaHeadCount(baia: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select({ headCount: baiaSettings.headCount }).from(baiaSettings).where(eq(baiaSettings.baia, baia)).limit(1);
+  const headCount = Number(rows[0]?.headCount ?? 0);
+  return headCount > 0 ? headCount : null;
+}
+
+export type BaiaHeadCountInput = { baia: number; headCount: number };
+
+export async function replaceBaiaHeadCounts(values: BaiaHeadCountInput[]) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.transaction(async tx => {
+    for (const value of values) {
+      await tx.insert(baiaSettings).values(value).onDuplicateKeyUpdate({ set: { headCount: value.headCount } });
+    }
+    await tx.execute(sql`UPDATE feedings AS f INNER JOIN baia_settings AS b ON f.baia = b.baia SET f.headCount = b.headCount WHERE f.headCount IS NULL AND b.headCount > 0`);
+  });
+}
+
 export type FeedPeriodInput = {
   type: "adaptacao" | "crescimento" | "terminacao";
   startDate: string;
@@ -197,34 +227,16 @@ export async function getFeedingSummary(filters: FeedingFilters = {}) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const condition = feedingConditions(filters);
-  const totalsQuery = db
-    .select({
-      total: sql<number>`COALESCE(SUM(${feedings.feedAmount}), 0)`,
-      count: sql<number>`COUNT(${feedings.id})`,
-      average: sql<number>`COALESCE(AVG(${feedings.feedAmount}), 0)`,
-    })
-    .from(feedings);
-  const byBaiaQuery = db
-    .select({
-      baia: feedings.baia,
-      total: sql<number>`COALESCE(SUM(${feedings.feedAmount}), 0)`,
-      count: sql<number>`COUNT(${feedings.id})`,
-    })
-    .from(feedings)
-    .groupBy(feedings.baia)
-    .orderBy(feedings.baia);
+  const query = db.select({ id: feedings.id, date: feedings.date, baia: feedings.baia, feedAmount: feedings.feedAmount, feedPricePerKg: feedings.feedPricePerKg, headCount: feedings.headCount }).from(feedings).orderBy(feedings.id);
+  const rows = condition ? await query.where(condition) : await query;
+  return calculateFeedingMetrics(rows.map(row => ({ ...row, id: Number(row.id), baia: Number(row.baia), feedAmount: Number(row.feedAmount), feedPricePerKg: Number(row.feedPricePerKg), headCount: row.headCount === null ? null : Number(row.headCount) })));
+}
 
-  const [totalsRows, byBaiaRows] = await Promise.all([
-    condition ? totalsQuery.where(condition) : totalsQuery,
-    condition ? byBaiaQuery.where(condition) : byBaiaQuery,
-  ]);
-  const totals = totalsRows[0] ?? { total: 0, count: 0, average: 0 };
-  return {
-    total: Number(totals.total),
-    count: Number(totals.count),
-    average: Number(totals.average),
-    byBaia: byBaiaRows.map(row => ({ baia: Number(row.baia), total: Number(row.total), count: Number(row.count) })),
-  };
+export async function getFeeding(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(feedings).where(eq(feedings.id, id)).limit(1);
+  return rows[0];
 }
 
 export async function updateFeeding(id: number, input: Partial<InsertFeeding>) {

@@ -27,6 +27,15 @@ export const appSettings = mysqlTable("app_settings", {
 export type AppSetting = typeof appSettings.$inferSelect;
 export type InsertAppSetting = typeof appSettings.$inferInsert;
 
+export const baiaSettings = mysqlTable("baia_settings", {
+  baia: int("baia").primaryKey(),
+  headCount: int("headCount").notNull().default(0),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type BaiaSetting = typeof baiaSettings.$inferSelect;
+export type InsertBaiaSetting = typeof baiaSettings.$inferInsert;
+
 export const feedPeriods = mysqlTable("feed_periods", {
   id: int("id").autoincrement().primaryKey(),
   type: mysqlEnum("type", ["adaptacao", "crescimento", "terminacao"]).notNull().unique(),
@@ -47,6 +56,7 @@ export const feedings = mysqlTable(
     date: varchar("date", { length: 10 }).notNull(),
     time: varchar("time", { length: 5 }).notNull(),
     baia: int("baia").notNull(),
+    headCount: int("headCount"),
     initialWeight: double("initialWeight").notNull(),
     finalWeight: double("finalWeight").notNull(),
     feedAmount: double("feedAmount").notNull(),

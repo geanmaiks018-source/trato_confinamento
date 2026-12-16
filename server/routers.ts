@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { createFeeding, createLocalUser, deleteFeeding, deleteLocalUser, findFeedPeriod, getFeedPricePerKg, getFeedingSummary, getLocalUserByUsername, listFeedPeriods, listFeedings, listLocalUsers, refreshFeedingPricesFromPeriods, replaceFeedPeriods, setFeedPricePerKg, updateFeeding } from "./db";
+import { createFeeding, createLocalUser, deleteFeeding, deleteLocalUser, findFeedPeriod, getBaiaHeadCount, getFeedPricePerKg, getFeeding, getFeedingSummary, getLocalUserByUsername, listBaiaHeadCounts, listFeedPeriods, listFeedings, listLocalUsers, refreshFeedingPricesFromPeriods, replaceBaiaHeadCounts, replaceFeedPeriods, setFeedPricePerKg, updateFeeding } from "./db";
 import { publicProcedure, router, adminProcedure, protectedProcedure, viewerProcedure } from "./_core/trpc";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -13,6 +13,7 @@ const feedingFields = {
   baia: z.number().int().min(1).max(12),
   initialWeight: z.number().finite().nonnegative(),
   finalWeight: z.number().finite().nonnegative(),
+  headCount: z.number().int().positive().max(100000).optional().nullable(),
   feedPricePerKg: z.number().finite().nonnegative().optional(),
   feedType: z.enum(["adaptacao", "crescimento", "terminacao"]).optional().nullable(),
   observation: z.string().max(500).optional().nullable(),
@@ -78,6 +79,7 @@ export const appRouter = router({
   settings: router({
     currentFeedPrice: protectedProcedure.query(async () => ({ feedPricePerKg: await getFeedPricePerKg() })),
     feedPeriods: protectedProcedure.query(async () => listFeedPeriods()),
+    baiaHeadCounts: protectedProcedure.query(async () => listBaiaHeadCounts()),
     setFeedPrice: adminProcedure.input(z.object({ feedPricePerKg: z.number().finite().nonnegative().max(100000) })).mutation(async ({ input }) => {
       await setFeedPricePerKg(Number(input.feedPricePerKg.toFixed(4)));
       return { feedPricePerKg: Number(input.feedPricePerKg.toFixed(4)) };
@@ -91,24 +93,33 @@ export const appRouter = router({
       await refreshFeedingPricesFromPeriods();
       return { success: true } as const;
     }),
+    setBaiaHeadCounts: adminProcedure.input(z.object({ baias: z.array(z.object({ baia: z.number().int().min(1).max(12), headCount: z.number().int().min(0).max(100000) })).length(12) })).mutation(async ({ input }) => {
+      const baias = new Set(input.baias.map(item => item.baia));
+      if (baias.size !== 12) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe uma configuração única para cada uma das 12 baias." });
+      await replaceBaiaHeadCounts(input.baias);
+      return { success: true } as const;
+    }),
   }),
 
   feedings: router({
     create: publicProcedure.input(feedingInput).mutation(async ({ input }) => {
       try {
+        const { headCount: _ignoredHeadCount, feedPricePerKg: _ignoredPrice, feedType: _ignoredType, ...data } = input;
         const configuredPeriod = await findFeedPeriod(input.date);
+        const headCount = await getBaiaHeadCount(input.baia);
         const feedType = configuredPeriod?.type ?? null;
         const feedPricePerKg = configuredPeriod?.feedPricePerKg ?? 0;
         const feedAmount = Number((input.initialWeight - input.finalWeight).toFixed(2));
         const feedCost = Number((feedAmount * feedPricePerKg).toFixed(2));
         const id = await createFeeding({
-          ...input,
+          ...data,
+          headCount,
           feedType,
           feedPricePerKg,
           feedAmount,
           observation: input.observation || null,
         });
-        return { id, feedAmount, feedPricePerKg, feedType, feedCost };
+        return { id, feedAmount, feedPricePerKg, feedType, headCount, feedCost };
       } catch (error) {
         return asDbError(error);
       }
@@ -132,10 +143,14 @@ export const appRouter = router({
 
     adminUpdate: adminProcedure.input(z.object({ id: z.number().int().positive(), data: feedingInput })).mutation(async ({ input }) => {
       try {
-        const { feedPricePerKg: _ignoredPrice, feedType: _ignoredType, ...data } = input.data;
+        const { headCount: _ignoredHeadCount, feedPricePerKg: _ignoredPrice, feedType: _ignoredType, ...data } = input.data;
         const configuredPeriod = await findFeedPeriod(input.data.date);
+        const existing = await getFeeding(input.id);
+        if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lançamento não encontrado." });
+        const headCount = existing.baia === input.data.baia && existing.headCount !== null ? existing.headCount : await getBaiaHeadCount(input.data.baia);
         await updateFeeding(input.id, {
           ...data,
+          headCount,
           feedPricePerKg: configuredPeriod?.feedPricePerKg ?? 0,
           feedType: configuredPeriod?.type ?? null,
           feedAmount: Number((input.data.initialWeight - input.data.finalWeight).toFixed(2)),
@@ -143,6 +158,7 @@ export const appRouter = router({
         });
         return { success: true } as const;
       } catch (error) {
+        if (error instanceof TRPCError) throw error;
         return asDbError(error);
       }
     }),

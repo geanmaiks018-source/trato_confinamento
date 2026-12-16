@@ -33,12 +33,28 @@ function cachedFeedPeriods() {
   }
 }
 
+function cachedBaiaHeadCounts(): Record<number, number> {
+  if (typeof window === "undefined") return {};
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem("tratocontrole.baia-head-counts") || "[]");
+    if (!Array.isArray(parsed)) return {};
+    return parsed.reduce<Record<number, number>>((result, item) => {
+      if (item && Number.isInteger(Number(item.baia)) && Number(item.headCount) > 0) result[Number(item.baia)] = Number(item.headCount);
+      return result;
+    }, {});
+  } catch {
+    return {};
+  }
+}
+
 const phaseLabels = { adaptacao: "Adaptação", crescimento: "Crescimento", terminacao: "Terminação" } as const;
 
 export default function Home() {
   const auth = useAuth();
   const periodsQuery = trpc.settings.feedPeriods.useQuery(undefined, { enabled: Boolean(auth.user), retry: false });
+  const baiaHeadCountsQuery = trpc.settings.baiaHeadCounts.useQuery(undefined, { enabled: Boolean(auth.user), retry: false });
   const [feedPeriods, setFeedPeriods] = useState(cachedFeedPeriods);
+  const [baiaHeadCounts, setBaiaHeadCounts] = useState<Record<number, number>>(cachedBaiaHeadCounts);
   const [date, setDate] = useState(localDate);
   const [time, setTime] = useState(localTime);
   const [baia, setBaia] = useState("1");
@@ -58,6 +74,17 @@ export default function Home() {
       window.localStorage.setItem("tratocontrole.feed-periods", JSON.stringify(periodsQuery.data));
     }
   }, [periodsQuery.data]);
+
+  useEffect(() => {
+    if (baiaHeadCountsQuery.data) {
+      const next = baiaHeadCountsQuery.data.reduce<Record<number, number>>((result, item) => {
+        if (item.headCount > 0) result[item.baia] = item.headCount;
+        return result;
+      }, {});
+      setBaiaHeadCounts(next);
+      window.localStorage.setItem("tratocontrole.baia-head-counts", JSON.stringify(baiaHeadCountsQuery.data));
+    }
+  }, [baiaHeadCountsQuery.data]);
 
   useEffect(() => {
     if (!auth.loading && auth.user?.role === "viewer" && window.location.pathname === "/") {
@@ -103,6 +130,7 @@ export default function Home() {
   const invalidOrder = initialWeight !== "" && finalWeight !== "" && final > initial;
   const currentPeriod = feedPeriods.find(period => period.startDate <= date && (!period.endDate || period.endDate >= date));
   const effectivePrice = currentPeriod?.feedPricePerKg ?? 0;
+  const configuredHeadCount = baiaHeadCounts[Number(baia)] ?? 0;
 
   const canSubmit = useMemo(() => {
     return Boolean(date && time && baia && initialWeight && finalWeight && initial > 0 && final >= 0 && initial >= final && !invalidOrder);
@@ -129,6 +157,7 @@ export default function Home() {
       baia: Number(baia),
       initialWeight: initial,
       finalWeight: final,
+      headCount: configuredHeadCount || null,
       feedPricePerKg: effectivePrice,
       feedType: currentPeriod?.type ?? null,
       observation: observation.trim() || null,
@@ -216,7 +245,7 @@ export default function Home() {
                 <label>Data do trato<input type="date" value={date} onChange={event => setDate(event.target.value)} required /></label>
                 <label>Horário<input type="time" value={time} onChange={event => setTime(event.target.value)} required /></label>
               </div>
-              <label>Baia<select value={baia} onChange={event => setBaia(event.target.value)} required>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={index + 1}>Baia {index + 1}</option>)}</select></label>
+              <label>Baia<select value={baia} onChange={event => setBaia(event.target.value)} required>{Array.from({ length: 12 }, (_, index) => { const count = baiaHeadCounts[index + 1]; return <option key={index + 1} value={index + 1}>Baia {index + 1}{count ? ` · ${count} cabeças` : ""}</option>; })}</select></label>
               <div className="form-row two-col weight-fields">
                 <label><span>Peso inicial <small>transbordo cheio</small></span><div className="input-with-unit"><input inputMode="decimal" type="number" min="0" step="0.01" placeholder="0,00" value={initialWeight} onChange={event => setInitialWeight(event.target.value)} required /><b>kg</b></div></label>
                 <label><span>Peso final <small>após o trato</small></span><div className={`input-with-unit ${invalidOrder ? "has-error" : ""}`}><input inputMode="decimal" type="number" min="0" step="0.01" placeholder="0,00" value={finalWeight} onChange={event => setFinalWeight(event.target.value)} required /><b>kg</b></div></label>
@@ -231,7 +260,7 @@ export default function Home() {
             <div className={`result-card ${amount > 0 ? "has-value" : ""}`}>
               <div className="result-topline"><span>RAÇÃO COLOCADA</span><Droplets size={19} /></div>
               <div className="result-number">{amount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small>kg</small></div>
-              <p>{amount > 0 ? `Baia ${baia} · diferença entre os dois pesos` : "Preencha os pesos para visualizar o cálculo"}</p>
+              <p>{amount > 0 ? `Baia ${baia} · ${configuredHeadCount ? `${configuredHeadCount} cabeças configuradas` : "quantidade de cabeças não informada"}` : "Preencha os pesos para visualizar o cálculo"}</p>
               <div className="calculation-line"><span>Peso inicial</span><b>{initial.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kg</b><span>−</span><span>Peso final</span><b>{final.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kg</b></div>
               <div className="cost-line"><span><DollarSign size={13} /> {currentPeriod ? phaseLabels[currentPeriod.type as keyof typeof phaseLabels] : "Valor do trato"}</span><b>{(amount * effectivePrice).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</b><small>kg a {effectivePrice.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</small></div>
             </div>

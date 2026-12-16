@@ -5,6 +5,7 @@ export type FeedingPayload = {
   baia: number;
   initialWeight: number;
   finalWeight: number;
+  headCount: number | null;
   feedPricePerKg: number;
   feedType: "adaptacao" | "crescimento" | "terminacao" | null;
   observation: string | null;

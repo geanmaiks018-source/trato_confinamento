@@ -1,0 +1,6 @@
+{
+  "routes": [
+    { "path": "/", "title": "Registrar trato" },
+    { "path": "/admin", "title": "Painel de acompanhamento" }
+  ]
+}
