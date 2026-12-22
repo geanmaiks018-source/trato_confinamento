@@ -88,6 +88,19 @@ Para testar uma hospedagem alternativa sem apagar a hospedagem atual:
 
 O plano gratuito do Render pode suspender o serviço após inatividade, tem armazenamento local efêmero e não deve ser tratado como ambiente de produção crítica sem uma estratégia adicional de backup e disponibilidade.
 
+## Deploy na Vercel
+
+O projeto também contém uma adaptação para a Vercel:
+
+- `vercel.json` configura o build do frontend em `dist/public`;
+- `api/[...path].ts` expõe a API Express como função serverless;
+- `server/_core/app.ts` separa a criação da API da abertura de uma porta;
+- `server/_core/index.ts` mantém o modo tradicional usado pelo Docker e pelo Render.
+
+Na Vercel, importe o repositório, mantenha o comando de build `pnpm build` e configure as variáveis de ambiente do `.env.example` no painel do projeto. A `DATABASE_URL` deve apontar para um banco MySQL/TiDB externo; a Vercel não substitui o banco de dados.
+
+Antes de usar a Vercel como hospedagem principal, teste login, OAuth, lançamentos, filtros, exportações e o modo offline. Funções serverless têm tempo máximo de execução e podem exigir ajustes adicionais para rotinas longas ou integrações que dependam de servidor persistente.
+
 ## GitHub Actions
 
 O workflow em `.github/workflows/ci.yml` executa automaticamente instalação, verificação de tipos, testes e build em pushes e pull requests para `main` ou `master`.
