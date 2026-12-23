@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, lte, ne, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../drizzle/schema";
@@ -122,7 +122,7 @@ export async function listLocalUsers() {
       createdAt: users.createdAt,
     })
     .from(users)
-    .where(isNotNull(users.username))
+    .where(and(isNotNull(users.username), ne(users.role, "admin")))
     .orderBy(users.username);
 }
 
@@ -156,7 +156,7 @@ export async function createLocalUser(
 export async function deleteLocalUser(id: number) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  await db.delete(users).where(and(eq(users.id, id), isNotNull(users.username)));
+  await db.delete(users).where(and(eq(users.id, id), isNotNull(users.username), ne(users.role, "admin")));
 }
 
 /**
